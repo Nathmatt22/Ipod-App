@@ -50,6 +50,7 @@
       queueLength: 0, queueIndex: -1, queueTitle: '', syncedAt: 0
     },
     pendingPlay: null,
+    account: { loaded: false, signedIn: false, name: '', email: '', channelHandle: '', thumbnailUrl: '', authUser: '0' },
     volumeHudUntil: 0,
     nav: [],
     modal: null,

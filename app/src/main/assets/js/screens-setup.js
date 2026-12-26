@@ -213,14 +213,78 @@
 
   /* ================= SEARCH ================= */
   S.SEARCH_KEYS = (function () {
-    var keys = [], letters = ['ABCDEFG', 'HIJKLMN', 'OPQRSTU', 'VWXYZ'];
-    for (var r = 0; r < letters.length; r++) {
-      for (var c = 0; c < letters[r].length; c++) keys.push({ ch: letters[r].charAt(c), label: letters[r].charAt(c), special: false });
+    var keys = [], rows = [];
+    var layout = [
+      { cls: 'r1', letters: 'QWERTYUIOP' },
+      { cls: 'r2', letters: 'ASDFGHJKL' },
+      { cls: 'r3', letters: 'ZXCVBNM' }
+    ];
+    for (var r = 0; r < layout.length; r++) {
+      var indices = [];
+      for (var c = 0; c < layout[r].letters.length; c++) {
+        var ch = layout[r].letters.charAt(c);
+        indices.push(keys.length);
+        keys.push({ ch: ch, label: ch, special: false, act: '', cls: '' });
+      }
+      if (r === 2) {
+        indices.push(keys.length);
+        keys.push({ ch: '', label: 'del', special: true, act: 'del', cls: 'del' });
+      }
+      rows.push({ cls: layout[r].cls, indices: indices });
     }
-    keys.push({ ch: ' ', label: 'space', special: true });
-    keys.push({ ch: '', label: 'del', special: true, act: 'del' });
+    var last = [];
+    function addSpecial(label, ch, act, cls) {
+      last.push(keys.length);
+      keys.push({ ch: ch || '', label: label, special: true, act: act || '', cls: cls || '' });
+    }
+    addSpecial('space', ' ', '', 'wide');
+    addSpecial('Keyboard', '', 'kbd', 'kbd');
+    addSpecial('Search', '', 'search', 'go');
+    rows.push({ cls: 'r4', indices: last });
+    S.SEARCH_ROWS = rows;
     return keys;
   })();
+  S.searchKbdIndex = (function () {
+    for (var i = 0; i < S.SEARCH_KEYS.length; i++) if (S.SEARCH_KEYS[i].act === 'kbd') return i;
+    return -1;
+  })();
+  S.searchQueryHtml = function (view, withCaret) {
+    var q = view.query || '';
+    var shown = q;
+    if (shown.length > 25) shown = '…' + shown.slice(shown.length - 24);
+    return (q ? esc(shown) : '<span class="q-ph">Search songs</span>') + (withCaret ? '<span class="search-caret"></span>' : '');
+  };
+  S.searchPreviewHtml = function (view) {
+    var local = S.localSearch(view.query || '');
+    if (!view.query) {
+      return '<div class="sp-placeholder">Turn the wheel for letters, press Center to type.<br>Tap Keyboard for the Android keyboard.</div>';
+    }
+    if (!local.length) {
+      return '<div class="sp-placeholder">No local match. Press Search to look on YouTube Music.</div>';
+    }
+    var ph = '';
+    for (var i = 0; i < Math.min(3, local.length); i++) {
+      var s = local[i];
+      ph += '<div class="sp-row">' + icons.note('') + esc(s.title) + ' <span class="sp-artist">— ' + esc(s.artists) + '</span></div>';
+    }
+    return ph;
+  };
+  function searchKeysHtml(view) {
+    var grid = '<div class="search-grid" id="searchGrid">';
+    for (var r = 0; r < S.SEARCH_ROWS.length; r++) {
+      var row = S.SEARCH_ROWS[r];
+      grid += '<div class="sg-row ' + row.cls + '">';
+      for (var c = 0; c < row.indices.length; c++) {
+        var idx = row.indices[c];
+        var key = S.SEARCH_KEYS[idx];
+        var label = (key.act === 'kbd' && view.kbdActive) ? 'Done' : key.label;
+        grid += '<span class="sg-key' + (key.special ? ' special' : '') + (key.cls ? ' ' + key.cls : '') +
+          (idx === view.gridIndex ? ' selected' : '') + '" data-key-index="' + idx + '">' + esc(label) + '</span>';
+      }
+      grid += '</div>';
+    }
+    return grid + '</div>';
+  }
 
   S.localSearch = function (query) {
     var q = Ipod.norm(query).trim();
@@ -262,9 +326,7 @@
     if (!view.mode) view.mode = 'grid';
     if (!view.results) view.results = [];
     if (!view.searchState) view.searchState = { loading: false, error: null, ranFor: '', seq: 0 };
-    var caret = '<span class="search-caret"></span>';
-    var top = '<div class="search-top" style="pointer-events:none"><div class="search-q">' +
-      (view.query ? esc(view.query) : '<span class="q-ph">Search songs</span>') + caret + '</div></div>';
+    if (view.gridIndex < 0 || view.gridIndex >= S.SEARCH_KEYS.length) view.gridIndex = 0;
 
     if (view.mode === 'results') {
       var rows = resultRows(view);
@@ -272,6 +334,7 @@
       view.cursor = Ipod.clamp(view.cursor || 0, 0, Math.max(0, rows.length - 1));
       view._rowSelector = '.search-results-list .row';
       var stt = view.searchState;
+      var top = '<div class="search-top" style="pointer-events:none"><div class="search-q">' + S.searchQueryHtml(view, false) + '</div></div>';
       var area;
       if (stt.loading && !rows.length) {
         area = '<div class="sr-msg"><div class="loading-title">Searching YouTube Music…</div><div class="loading-bar"><i></i></div></div>';
@@ -282,40 +345,19 @@
       }
       var hintText = stt.loading ? 'Searching YouTube Music…' : (rows.length ? 'Center: Play  ·  MENU: Edit search' : 'Center: Retry search  ·  MENU: Edit search');
       return {
-        html: ui.statusbarHtml('Search') + top + '<div class="search-results-list" style="top:47px">' + area + '<div class="sr-hint">' + hintText + '</div></div>',
-        cls: 'search-page', interactive: false
+        html: ui.statusbarHtml('Search') + top + '<div class="search-results-list" style="top:45px">' + area + '<div class="sr-hint">' + hintText + '</div></div>',
+        cls: 'search-page', interactive: true
       };
     }
 
     view._rows = []; view._rowSelector = null;
-    var local = S.localSearch(view.query);
-    var preview;
-    if (!view.query) {
-      preview = '<div class="sp-placeholder">Turn the wheel to pick letters, then press Center.</div>';
-    } else if (local.length) {
-      var ph = '';
-      for (var i = 0; i < Math.min(3, local.length); i++) {
-        var s = local[i];
-        ph += '<div class="sp-row">' + icons.note('') + esc(s.title) + ' <span class="sp-artist">— ' + esc(s.artists) + '</span></div>';
-      }
-      preview = ph;
-    } else {
-      preview = '<div class="sp-placeholder">No local match. Press ▶❚❚ or ▶▶| to search YouTube Music.</div>';
-    }
-    var grid = '<div class="search-grid">';
-    var keys = S.SEARCH_KEYS;
-    for (var r = 0; r < 4; r++) {
-      grid += '<div class="sg-row">';
-      for (var c = 0; c < 7; c++) {
-        var idx = r * 7 + c;
-        var key = keys[idx];
-        grid += '<span class="sg-key' + (key.special ? ' special' : '') + (idx === view.gridIndex ? ' selected' : '') + '" data-key-index="' + idx + '">' + esc(key.label) + '</span>';
-      }
-      grid += '</div>';
-    }
-    grid += '</div>';
     return {
-      html: ui.statusbarHtml('Search') + top + '<div class="search-preview">' + preview + '</div>' + grid,
+      html: ui.statusbarHtml('Search') +
+        '<div class="search-top">' +
+          '<div class="search-q" id="searchQuery" style="pointer-events:none">' + S.searchQueryHtml(view, true) + '</div>' +
+          '<input id="searchInput" class="search-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" aria-label="Search songs" value="' + esc(view.query) + '">' +
+        '</div>' +
+        '<div class="search-preview" id="searchPreview">' + S.searchPreviewHtml(view) + '</div>' + searchKeysHtml(view),
       cls: 'search-page', interactive: true
     };
   };

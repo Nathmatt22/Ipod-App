@@ -16,7 +16,7 @@
     if (name === 'settingsAbout') v.page = S.aboutPage || 0;
     if (name === 'nowPlaying') v.npMode = 0;
     if (name === 'coverflow') { v.cfFlipped = false; v.cfSongCursor = 0; v.cfSongScroll = 0; }
-    if (name === 'search') { v.gridIndex = 0; v.query = ''; v.mode = 'grid'; v.results = []; v.searchState = { loading: false, error: null, ranFor: '', seq: 0 }; }
+    if (name === 'search') { v.gridIndex = 0; v.query = ''; v.mode = 'grid'; v.results = []; v.kbdActive = false; v._kbdBlurAt = 0; v.searchState = { loading: false, error: null, ranFor: '', seq: 0 }; }
     if (name === 'setup' || name === 'token' || name === 'settingsMetrolist') v.showAdv = false;
     return v;
   }
@@ -45,6 +45,8 @@
       case 'settingsMainMenu': return S.buildSettingsMainMenu(view);
       case 'settingsBrightness': return S.buildSettingsBrightness(view);
       case 'settingsAbout': return S.buildSettingsAbout(view);
+      case 'account': return S.buildAccount(view);
+      case 'accountToken': return S.buildAccountToken(view);
       case 'coverflow': return S.buildCoverFlow(view);
       case 'nowPlaying': return S.buildNowPlaying(view);
       case 'playlists': return S.buildPlaylists(view);
@@ -138,7 +140,7 @@
       if (i === view.cursor) Ipod.addClass(rowEls[i], 'selected');
       else Ipod.removeClass(rowEls[i], 'selected');
     }
-    var rowsWrap = view._el.querySelector('[data-rows]');
+    var rowsWrap = view._el.querySelector('[data-rows]') || view._el.querySelector('.list-rows') || view._el.querySelector('.sr-rows');
     if (!rowsWrap) return;
     var viewport = rowsWrap.parentNode;
     var viewportH = viewport.clientHeight || 220;
@@ -177,7 +179,7 @@
   function updateRowsDom(view) {
     if (!view || !view._el) return;
     if (!view._rows || !view._rows.length) { rerenderCurrent('none'); return; }
-    var wrap = view._el.querySelector('[data-rows]');
+    var wrap = view._el.querySelector('[data-rows]') || view._el.querySelector('.list-rows') || view._el.querySelector('.sr-rows');
     if (!wrap) { rerenderCurrent('none'); return; }
     wrap.innerHTML = ui.rowsHtml(view._rows, view.cursor);
     updateListSelection(view);
@@ -214,6 +216,8 @@
   }
   function presentView(view, direction) {
     stopPane();
+    if (document.activeElement && document.activeElement.id === 'searchInput') { try { document.activeElement.blur(); } catch (e) {} }
+    api.hideKeyboard();
     var build = buildView(view);
     var pageEl = ui.presentPage(build.html, build.cls, direction || 'none', build.interactive);
     view._el = pageEl;
@@ -253,6 +257,11 @@
       return;
     }
     if (view.name === 'search') {
+      if (document.activeElement && document.activeElement.id === 'searchInput') {
+        closeAndroidKeyboard(view);
+        api.haptic('tick'); Ipod.clicker.play('tick');
+        return;
+      }
       if (view.mode === 'results') {
         view.mode = 'grid'; view.cursor = 0; view.scroll = 0;
         api.haptic('tick'); Ipod.clicker.play('tick');
@@ -481,12 +490,58 @@
   }
 
   /* ================= SEARCH HANDLERS ================= */
+  function searchInputEl(view) { return view && view._el ? view._el.querySelector('#searchInput') : null; }
+  function updateSearchKbdKey(view) {
+    if (!view || !view._el) return;
+    var idx = S.searchKbdIndex;
+    if (idx < 0) return;
+    var keyEl = view._el.querySelector('.sg-key[data-key-index="' + idx + '"]');
+    if (keyEl) keyEl.textContent = view.kbdActive ? 'Done' : 'Keyboard';
+  }
   function updateSearchGridSelection(view) {
     if (!view._el) return;
     var keys = view._el.querySelectorAll('.sg-key');
     for (var i = 0; i < keys.length; i++) {
       if (parseInt(keys[i].getAttribute('data-key-index'), 10) === view.gridIndex) Ipod.addClass(keys[i], 'selected');
       else Ipod.removeClass(keys[i], 'selected');
+    }
+    updateSearchKbdKey(view);
+  }
+  function updateSearchDom(view) {
+    if (!view || !view._el) return;
+    var queryEl = view._el.querySelector('#searchQuery');
+    if (queryEl) queryEl.innerHTML = S.searchQueryHtml(view, true);
+    var previewEl = view._el.querySelector('#searchPreview');
+    if (previewEl) previewEl.innerHTML = S.searchPreviewHtml(view);
+    var input = searchInputEl(view);
+    if (input && input.value !== view.query) input.value = view.query;
+    updateSearchGridSelection(view);
+  }
+  function focusAndroidKeyboard(view) {
+    var input = searchInputEl(view);
+    if (!input) return;
+    input.value = view.query || '';
+    view.kbdActive = true;
+    updateSearchKbdKey(view);
+    try { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
+    api.showKeyboard();
+  }
+  function closeAndroidKeyboard(view) {
+    var input = searchInputEl(view);
+    if (input) {
+      try { input.blur(); } catch (e) {}
+      try { input.value = view ? (view.query || '') : input.value; } catch (e2) {}
+    }
+    if (view) { view.kbdActive = false; view._kbdBlurAt = Date.now(); updateSearchKbdKey(view); }
+    api.hideKeyboard();
+  }
+  function toggleAndroidKeyboard(view) {
+    if (view.kbdActive || (Date.now() - (view._kbdBlurAt || 0) < 400)) {
+      closeAndroidKeyboard(view);
+      api.haptic('tick'); Ipod.clicker.play('tick');
+    } else {
+      focusAndroidKeyboard(view);
+      api.haptic('select'); Ipod.clicker.play('press');
     }
   }
   function handleSearchWheel(view, dir) {
@@ -507,16 +562,24 @@
     var key = S.SEARCH_KEYS[keyIndex];
     if (!key) return;
     if (key.act === 'del') { handleSearchDelete(view); return; }
-    if (view.query.length >= 40) { api.haptic('error'); return; }
-    view.query += key.ch;
+    if (key.act === 'kbd') { toggleAndroidKeyboard(view); return; }
+    if (key.act === 'search') { api.haptic('select'); Ipod.clicker.play('press'); runSearch(view); return; }
+    if ((view.query || '').length >= 40) { api.haptic('error'); return; }
+    if (document.activeElement && document.activeElement.id === 'searchInput') {
+      try { document.activeElement.blur(); } catch (e) {}
+      view.kbdActive = false;
+      api.hideKeyboard();
+    }
+    view.query = (view.query || '') + key.ch;
+    view.gridIndex = keyIndex;
     api.haptic('select'); Ipod.clicker.play('press');
-    rerenderCurrent('none');
+    updateSearchDom(view);
   }
   function handleSearchDelete(view) {
     if (!view.query) { api.haptic('tick'); Ipod.clicker.play('tick'); return; }
     view.query = view.query.slice(0, -1);
     api.haptic('select'); Ipod.clicker.play('press');
-    rerenderCurrent('none');
+    updateSearchDom(view);
   }
   function handleSearchCenter(view) {
     if (view.mode === 'grid') { searchTypeKey(view, view.gridIndex); return; }
@@ -528,6 +591,8 @@
     return view.searchState && view.searchState.seq === seq;
   }
   function runSearch(view) {
+    if (document.activeElement && document.activeElement.id === 'searchInput') closeAndroidKeyboard(view);
+    else if (view.kbdActive) closeAndroidKeyboard(view);
     var query = (view.query || '').trim();
     if (!query) { api.haptic('error'); return; }
     view.mode = 'results';
@@ -813,6 +878,36 @@
       }
     }, false);
 
+    $('pageHost').addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t || t.id !== 'searchInput') return;
+      var view = currentView();
+      if (!view || view.name !== 'search' || view.mode !== 'grid') return;
+      var val = String(t.value || '');
+      if (val.length > 40) { val = val.slice(0, 40); t.value = val; }
+      view.query = val;
+      updateSearchDom(view);
+    }, false);
+    $('pageHost').addEventListener('focusin', function (e) {
+      var t = e.target;
+      if (!t || t.id !== 'searchInput') return;
+      var view = currentView();
+      if (!view || view.name !== 'search' || view.mode !== 'grid') return;
+      view.kbdActive = true; view._kbdBlurAt = 0;
+      updateSearchKbdKey(view);
+      api.showKeyboard();
+    }, false);
+    $('pageHost').addEventListener('focusout', function (e) {
+      var t = e.target;
+      if (!t || t.id !== 'searchInput') return;
+      var view = currentView();
+      if (view && view.name === 'search') {
+        view.kbdActive = false; view._kbdBlurAt = Date.now();
+        updateSearchKbdKey(view);
+      }
+      api.hideKeyboard();
+    }, false);
+
     $('modalHost').addEventListener('click', function (e) {
       if (e.target && e.target.className === 'modal-backdrop') {
         if (st.modal && st.modal.cancelable) { api.haptic('tick'); ui.modalCancel(); }
@@ -836,6 +931,15 @@
       }
       if (typing) {
         if (key === 'Escape') { e.preventDefault(); try { e.target.blur(); } catch (err) {} return; }
+        if (tag === 'input' && e.target.id === 'searchInput' && view && view.name === 'search' && view.mode === 'grid') {
+          if (key === 'Enter') {
+            e.preventDefault();
+            view.query = String(e.target.value || '').slice(0, 40);
+            closeAndroidKeyboard(view);
+            runSearch(view);
+          }
+          return;
+        }
         if (key === 'Enter' && tag === 'input' && view && (view.name === 'setup' || view.name === 'token' || view.name === 'settingsMetrolist')) {
           e.preventDefault();
           try { e.target.blur(); } catch (err2) {}
@@ -892,8 +996,13 @@
       ui.fitStage();
       api.refreshNativeState();
       if (st.connected) api.pollNow();
+      api.refreshAccount(function () {
+        var v = currentView();
+        if (v && (v.name === 'account' || v.name === 'settings') && !st.modal) rerenderCurrent('none');
+      });
     },
-    onPause: function () {}
+    onPause: function () {},
+    onAccountChanged: function () { api.handleAccountChanged(); }
   };
   window.__iPodNativeReady = function () {
     if (Ipod.app && Ipod.app.onNativeReady) Ipod.app.onNativeReady();
@@ -906,6 +1015,7 @@
     Ipod.wheel.init();
     bindEvents();
     ui.updateStatusBars();
+    api.refreshAccount();
     bootUp();
     uiTimer = setInterval(uiTick, 350);
     batteryTimer = setInterval(function () {

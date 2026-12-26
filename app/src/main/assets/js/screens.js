@@ -32,7 +32,7 @@
     view._rows = rows || [];
     view._rowSelector = '.list-rows .row';
     if (opts.split) {
-      var left = '<div class="list-viewport"><div class="list-rows" id="listRows">' + ui.rowsHtml(view._rows, view.cursor) + '</div>' + ui.scrollbarHtml() + '</div>';
+      var left = '<div class="list-viewport"><div class="list-rows" data-rows="1" id="listRows">' + ui.rowsHtml(view._rows, view.cursor) + '</div>' + ui.scrollbarHtml() + '</div>';
       return {
         html: ui.splitPageHtml({ title: opts.statusTitle || title, leftHtml: left }),
         cls: 'list-page split',
@@ -40,7 +40,7 @@
       };
     }
     return {
-      html: ui.statusbarHtml(title) + '<div class="list-viewport"><div class="list-rows" id="listRows">' +
+      html: ui.statusbarHtml(title) + '<div class="list-viewport"><div class="list-rows" data-rows="1" id="listRows">' +
         ui.rowsHtml(view._rows, view.cursor) + '</div>' + ui.scrollbarHtml() + '</div>',
       cls: 'list-page', interactive: !!opts.interactive
     };

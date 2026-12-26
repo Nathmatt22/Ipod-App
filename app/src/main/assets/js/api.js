@@ -95,6 +95,19 @@
     if (b && typeof b.openHomeSettings === 'function') { try { return String(b.openHomeSettings() || 'none'); } catch (e) {} }
     return 'none';
   };
+  api.showKeyboard = function () {
+    var b = nativeBridge();
+    if (b && typeof b.showKeyboard === 'function') { try { b.showKeyboard(); } catch (e) {} }
+  };
+  api.hideKeyboard = function () {
+    var b = nativeBridge();
+    if (b && typeof b.hideKeyboard === 'function') { try { b.hideKeyboard(); } catch (e) {} }
+  };
+  api.openGoogleSignIn = function () {
+    var b = nativeBridge();
+    if (b && typeof b.openGoogleSignIn === 'function') { try { return String(b.openGoogleSignIn() || 'none'); } catch (e) {} }
+    return 'none';
+  };
 
   /* ---------- Connection ---------- */
   function friendlyConnectError(err) {
@@ -605,6 +618,69 @@
     st.playback.song = null;
     api.stopPolling();
     if (Ipod.onPlaybackUpdate) Ipod.onPlaybackUpdate(true);
+  };
+
+  /* ---------- Account ---------- */
+  function applyAccountData(data) {
+    st.account = st.account || { loaded: false, signedIn: false, name: '', email: '', channelHandle: '', thumbnailUrl: '', authUser: '0' };
+    st.account.loaded = true;
+    st.account.signedIn = !!(data && data.signedIn);
+    st.account.name = (data && data.name) || '';
+    st.account.email = (data && data.email) || '';
+    st.account.channelHandle = (data && data.channelHandle) || '';
+    st.account.thumbnailUrl = (data && data.thumbnailUrl) || '';
+    st.account.authUser = (data && data.authUser) || '0';
+  }
+  api.applyAccountData = applyAccountData;
+  api.refreshAccount = function (cb) {
+    nativeCall('GET', 'account_status', null, function (err, data) {
+      if (!err && data) applyAccountData(data);
+      else if (err && (err.status === 0 || err.status === 404)) st.account.loaded = true;
+      if (cb) cb(err, st.account);
+    });
+  };
+  api.refreshAccountRemote = function (cb) {
+    nativeCall('POST', 'account_refresh', {}, function (err, data) {
+      if (err) {
+        if (err.status === 401 || err.status === 403) {
+          applyAccountData(null);
+          api.onAccountSessionChanged();
+        }
+        if (cb) cb(err, st.account);
+        return;
+      }
+      applyAccountData(data);
+      if (cb) cb(null, st.account);
+    });
+  };
+  api.onAccountSessionChanged = function (cb) {
+    api.refreshAccount(function () {
+      api.clearCache();
+      if (st.connected) api.refreshLibrary(function () {}, true);
+      if (cb) cb();
+    });
+  };
+  api.signInWithToken = function (token, cb) {
+    nativeCall('POST', 'account_token_login', { token: token }, function (err, data) {
+      if (err) { if (cb) cb(err); return; }
+      applyAccountData(data);
+      api.onAccountSessionChanged();
+      if (cb) cb(null, st.account);
+    });
+  };
+  api.signOut = function (cb) {
+    nativeCall('POST', 'account_signout', {}, function (err, data) {
+      if (err) { if (cb) cb(err); return; }
+      applyAccountData(data || null);
+      api.onAccountSessionChanged();
+      if (cb) cb(null, st.account);
+    });
+  };
+  api.handleAccountChanged = function () {
+    api.onAccountSessionChanged(function () {
+      var app = Ipod.app, v = app && app.currentView ? app.currentView() : null;
+      if (v && (v.name === 'account' || v.name === 'settings') && !st.modal) app.rerenderCurrent('none');
+    });
   };
 
   /* ---------- Search ---------- */

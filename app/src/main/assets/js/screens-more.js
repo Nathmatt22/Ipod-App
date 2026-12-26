@@ -96,6 +96,110 @@
     };
   };
 
+  /* ================= ACCOUNT ================= */
+  S.buildAccount = function (view) {
+    var acc = st.account || {};
+    var signedIn = !!acc.signedIn;
+    view._rowSelector = '.list-rows .row';
+    var rows, strip;
+    if (signedIn) {
+      rows = [
+        { label: 'Refresh Account', onSelect: function () {
+            api.haptic('select'); Ipod.clicker.play('press');
+            api.refreshAccountRemote(function (err) {
+              var v = Ipod.app.currentView();
+              if (v && v.name === 'account') Ipod.app.rerenderCurrent('none');
+              if (err) ui.alert('Account', err.message || 'Could not refresh the account.', 'OK');
+              else ui.alert('Account', 'Account updated.', 'OK');
+            });
+          } },
+        { label: 'Sign Out', onSelect: function () {
+            ui.openModal({ title: 'Sign Out', text: 'Sign out of YouTube Music?\n\nLiked Songs and account playlists will be removed from this iPod until you sign in again.', cursor: 0, buttons: [
+              { label: 'Cancel' },
+              { label: 'Sign Out', style: 'danger', action: function () {
+                  api.signOut(function (err) {
+                    var v = Ipod.app.currentView();
+                    if (v && v.name === 'account') Ipod.app.rerenderCurrent('none');
+                    if (err) { ui.alert('Sign Out', err.message || 'Could not sign out.', 'OK'); return; }
+                    api.haptic('select'); Ipod.clicker.play('press');
+                    ui.alert('Signed Out', 'You are now signed out.', 'OK');
+                  });
+                } }
+            ]});
+          } }
+      ];
+      strip = '<div class="info-strip account-strip" style="height:34px;padding-bottom:3px"><b>' + esc(acc.name || 'YouTube Music') + '</b>' +
+        '<span class="info-small">' + esc(acc.email || acc.channelHandle || 'Signed in') + '</span></div>';
+    } else {
+      rows = [
+        { label: 'Sign in with Google', onSelect: function () {
+            var r = api.openGoogleSignIn();
+            if (r !== 'opened') ui.alert('Sign In', 'Could not open Google sign-in on this device.', 'OK');
+          } },
+        { label: 'Sign in with Token', onSelect: function () { nav('accountToken'); } }
+      ];
+      strip = '<div class="info-strip account-strip" style="height:34px;padding-bottom:3px"><b>Not signed in</b>' +
+        '<span class="info-small">Sign in to sync Liked Songs and playlists</span></div>';
+    }
+    view._rows = rows;
+    view.cursor = Ipod.clamp(view.cursor || 0, 0, Math.max(0, rows.length - 1));
+    return {
+      html: ui.statusbarHtml('Account') + strip +
+        '<div class="list-viewport" style="top:54px"><div class="list-rows" data-rows="1" id="listRows">' +
+        ui.rowsHtml(rows, view.cursor) + '</div>' + ui.scrollbarHtml() + '</div>',
+      cls: 'list-page account-page', interactive: true
+    };
+  };
+
+  S.buildAccountToken = function (view) {
+    view._rows = []; view._rowSelector = null;
+    if (!view._actions) {
+      view._actions = [
+        { label: 'Sign In', primary: true, run: function (v) { S.submitAccountToken(v); } },
+        { label: 'Paste', run: function (v) {
+            var ta = $('accountTokenInput');
+            var txt = (api.pasteClipboard() || '').trim();
+            if (!txt) { ui.alert('Clipboard', 'No text found in the clipboard.', 'OK'); return; }
+            if (ta) { ta.value = txt; try { ta.focus(); } catch (e) {} }
+            api.haptic('select'); Ipod.clicker.play('press');
+          } },
+        { label: 'Cancel', run: function () { Ipod.app.back(); } }
+      ];
+    }
+    view.cursor = Ipod.clamp(view.cursor || 0, 0, view._actions.length - 1);
+    var actHtml = '';
+    for (var i = 0; i < view._actions.length; i++) {
+      actHtml += '<div class="form-action-row' + (view._actions[i].primary ? ' primary' : '') + (i === view.cursor ? ' selected' : '') + '" data-form-index="' + i + '">' + esc(view._actions[i].label) + '</div>';
+    }
+    return {
+      html: ui.statusbarHtml('Sign In') +
+        '<div class="form-body" style="top:20px;padding-top:5px">' +
+        '<div class="form-intro">Paste a YouTube Music cookie (with SAPISID) or a Metrolist token.</div>' +
+        '<textarea id="accountTokenInput" class="form-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cookie: SAPISID=…  or  Metrolist token" style="height:64px;padding:4px 6px;line-height:14px;font-size:12px;resize:none;overflow:auto"></textarea>' +
+        '<div class="form-actions">' + actHtml + '</div>' +
+        '<div class="form-note">This signs in the embedded YouTube Music engine. Your password is never stored.</div></div>',
+      cls: 'form-page', interactive: true
+    };
+  };
+
+  S.submitAccountToken = function (view) {
+    var ta = $('accountTokenInput');
+    var token = ta ? String(ta.value || '').trim() : '';
+    if (!token) { ui.alert('Token Required', 'Paste a YouTube Music cookie or a Metrolist token first.', 'OK'); return; }
+    if (view._submitting) return;
+    view._submitting = true;
+    api.haptic('select'); Ipod.clicker.play('press');
+    api.signInWithToken(token, function (err) {
+      view._submitting = false;
+      if (err) { api.haptic('error'); ui.alert('Sign-In Failed', err.message || 'Could not sign in with this token.', 'OK'); return; }
+      if (ta) { try { ta.blur(); } catch (e) {} }
+      api.hideKeyboard();
+      api.haptic('select'); Ipod.clicker.play('press');
+      if (Ipod.app.currentView() === view) Ipod.app.back();
+      ui.alert('Signed In', 'Signed in as ' + ((st.account && st.account.name) || 'YouTube Music') + '.', 'OK');
+    });
+  };
+
   /* ================= SETTINGS ================= */
   S.buildSettings = function (view) {
     var p = st.prefs;
@@ -127,8 +231,20 @@
         }, true);
       }
     };
+    var accountRow = {
+      label: 'Account',
+      value: (st.account && st.account.signedIn) ? (st.account.name || 'Signed In') : 'Sign In',
+      onSelect: function () {
+        nav('account');
+        api.refreshAccount(function () {
+          var v = Ipod.app.currentView();
+          if (v && v.name === 'account' && !st.modal) Ipod.app.rerenderCurrent('none');
+        });
+      }
+    };
     var rows = [
       { label: 'About', onSelect: function () { S.aboutPage = 0; nav('settingsAbout'); } },
+      accountRow,
       refreshRow,
       { label: 'Shuffle', value: Ipod.shuffleLabel(p.shuffle), onSelect: function () { nav('settingsShuffle'); } },
       clickerRow,

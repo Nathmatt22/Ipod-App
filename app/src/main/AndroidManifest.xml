@@ -49,6 +49,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Google sign-in WebView for the embedded YouTube Music account. -->
+        <activity
+            android:name=".AccountLoginActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:label="@string/app_name"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Plays music in the background with Media3 ExoPlayer. -->
         <service
             android:name=".PlaybackService"

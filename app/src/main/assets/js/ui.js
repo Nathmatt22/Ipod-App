@@ -14,25 +14,27 @@
     var wide = (w > h && w >= 600);
     var scale, lcdW, lcdH, d, wx, wy;
     if (!wide) {
-      // Portrait: the LCD fills the top edge, the wheel sits in the rest of the screen.
-      scale = w / 320;
-      lcdW = w;
+      // Portrait: the LCD sits inside a small bezel margin, the wheel sits in the rest of the screen.
+      var mx = Math.round(w * 0.052);
+      var topPad = Math.round(Math.max(10, Math.min(h * 0.024, w * 0.05)));
+      lcdW = Math.floor(w - mx * 2);
+      scale = lcdW / 320;
       lcdH = 240 * scale;
-      var avail = h - lcdH;
-      d = Math.floor(Math.min(w * 0.88, avail * 0.8));
-      if (d < 90) d = Math.max(70, Math.floor(Math.min(w * 0.88, avail * 0.92)));
+      var avail = h - topPad - lcdH;
+      d = Math.floor(Math.min(lcdW * 0.86, avail * 0.75));
+      if (d < 90) d = Math.max(70, Math.floor(Math.min(lcdW * 0.9, avail * 0.86)));
       wx = Math.round((w - d) / 2);
-      wy = Math.round(lcdH + (avail - d) / 2);
-      screenEl.style.left = '0px';
-      screenEl.style.top = '0px';
-      screenEl.style.width = w + 'px';
-      screenEl.style.height = Math.ceil(lcdH) + 'px';
+      wy = Math.round(topPad + lcdH + (avail - d) / 2);
+      screenEl.style.left = Math.round((w - lcdW) / 2) + 'px';
+      screenEl.style.top = topPad + 'px';
+      screenEl.style.width = lcdW + 'px';
+      screenEl.style.height = Math.floor(lcdH) + 'px';
     } else {
-      // Wide window (desktop preview): LCD on the left, wheel on the right.
-      var pad = Math.max(12, Math.round(h * 0.04));
-      d = Math.floor(Math.min(h - pad * 2, w * 0.45));
+      // Wide window (desktop preview): LCD on the left, wheel on the right, both slightly reduced.
+      var pad = Math.max(12, Math.round(h * 0.045));
+      d = Math.floor(Math.min(h - pad * 2, w * 0.42) * 0.9);
       var areaW = w - d - pad * 3;
-      scale = Math.min(areaW / 320, (h - pad * 2) / 240);
+      scale = Math.min(areaW / 320, (h - pad * 2) / 240) * 0.9;
       lcdW = 320 * scale;
       lcdH = 240 * scale;
       wx = w - pad - d;

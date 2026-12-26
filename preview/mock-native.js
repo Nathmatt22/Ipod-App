@@ -34,6 +34,21 @@
     { id: 'pl-sunday', name: 'Sunday Coffee', editable: true, songs: ['m04', 'm05', 'm06', 'm16', 'm17', 'm18'] },
     { id: 'pl-focus', name: 'Deep Focus', editable: false, songs: ['m01', 'm04', 'm07', 'm13', 'm19', 'm20'] }
   ];
+  var ACCOUNT_PLAYLISTS = [
+    { id: 'account-liked', name: 'Liked Songs', editable: false, songs: ['r1', 'm01', 'm13', 'm19', 'r2', 'm08'] },
+    { id: 'account-mix', name: 'My Mix', editable: false, songs: ['m02', 'm08', 'm14', 'r3'] }
+  ];
+  function account() {
+    try { return JSON.parse(localStorage.getItem('mock.account') || 'null'); } catch (e) { return null; }
+  }
+  function allPlaylists() {
+    return account() ? ACCOUNT_PLAYLISTS.concat(PLAYLISTS) : PLAYLISTS;
+  }
+  function accountStatusPayload() {
+    var a = account();
+    if (!a) return { signedIn: false, name: '', email: '', channelHandle: '', thumbnailUrl: '', authUser: '0' };
+    return { signedIn: true, name: a.name || 'Preview Listener', email: a.email || '', channelHandle: a.channelHandle || '', thumbnailUrl: '', authUser: '0' };
+  }
   function norm(s) { s = String(s || '').toLowerCase(); try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) {} return s; }
   function byId(id) {
     for (var i = 0; i < CATALOG.length; i++) if (CATALOG[i].id === id) return CATALOG[i];
@@ -94,13 +109,26 @@
       if (c.token === 'bad-token') { respond(id, false, 401, { error: 'Invalid client token' }); return; }
       if (!c.token) { respond(id, false, 401, { error: 'No client token' }); return; }
       if (op === 'operations') {
-        respond(id, true, 200, ['search_songs', 'list_playlists', 'get_playlist', 'create_playlist', 'add_to_playlist', 'play', 'playback_control', 'now_playing'].map(function (n) { return { name: n, description: n, input_schema: {} }; }));
+        respond(id, true, 200, ['search_songs', 'list_playlists', 'get_playlist', 'create_playlist', 'add_to_playlist', 'play', 'playback_control', 'now_playing', 'account_status', 'account_refresh', 'account_token_login', 'account_signout'].map(function (n) { return { name: n, description: n, input_schema: {} }; }));
         return;
       }
-      if (op === 'list_playlists') { respond(id, true, 200, PLAYLISTS.map(publicPlaylist)); return; }
+      if (op === 'account_status' || op === 'account_refresh') { respond(id, true, 200, accountStatusPayload()); return; }
+      if (op === 'account_token_login') {
+        var token = String(body.token || '').trim();
+        if (!token) { respond(id, false, 400, { error: 'Paste a YouTube Music cookie or a Metrolist token first.' }); return; }
+        try { localStorage.setItem('mock.account', JSON.stringify({ name: 'Token Listener', email: 'listener@example.com', channelHandle: '@listener' })); } catch (e) {}
+        respond(id, true, 200, accountStatusPayload());
+        return;
+      }
+      if (op === 'account_signout') {
+        try { localStorage.removeItem('mock.account'); } catch (e) {}
+        respond(id, true, 200, accountStatusPayload());
+        return;
+      }
+      if (op === 'list_playlists') { respond(id, true, 200, allPlaylists().map(publicPlaylist)); return; }
       if (op === 'get_playlist') {
-        var p = null;
-        for (var i = 0; i < PLAYLISTS.length; i++) if (PLAYLISTS[i].id === body.playlist_id) p = PLAYLISTS[i];
+        var pls = allPlaylists(), p = null;
+        for (var i = 0; i < pls.length; i++) if (pls[i].id === body.playlist_id) p = pls[i];
         if (!p) { respond(id, false, 404, { error: 'Playlist not found' }); return; }
         respond(id, true, 200, { playlist: publicPlaylist(p), songs: p.songs.map(byId).filter(Boolean) });
         return;
@@ -109,8 +137,8 @@
       if (op === 'play') {
         var q = [], title = '';
         if (body.playlist_id) {
-          var pl = null;
-          for (var k = 0; k < PLAYLISTS.length; k++) if (PLAYLISTS[k].id === body.playlist_id) pl = PLAYLISTS[k];
+          var pls2 = allPlaylists(), pl = null;
+          for (var k = 0; k < pls2.length; k++) if (pls2[k].id === body.playlist_id) pl = pls2[k];
           if (!pl) { respond(id, false, 404, { error: 'Playlist not found' }); return; }
           q = pl.songs.map(byId).filter(Boolean); title = pl.name;
         } else if (Object.prototype.toString.call(body.video_ids) === '[object Array]') {
@@ -161,7 +189,7 @@
       var c = config();
       return JSON.stringify({
         hasToken: !!c.token, host: c.host, port: c.port, metrolistInstalled: true, isDefaultLauncher: false,
-        volume: volume, battery: { percent: 78, charging: false }, sdkInt: 33, appVersion: '1.1.0', model: 'Preview Mock'
+        volume: volume, battery: { percent: 78, charging: false }, sdkInt: 33, appVersion: '2.1.0', model: 'Preview Mock'
       });
     },
     saveConfig: function (host, port, token) {
@@ -185,6 +213,13 @@
     pasteClipboard: function () { return window.__mockClipboard || ''; },
     openMetrolist: function () { return 'opened'; },
     openHomeSettings: function () { return 'opened'; },
+    showKeyboard: function () { window.__kbdShows = (window.__kbdShows || 0) + 1; },
+    hideKeyboard: function () { window.__kbdHides = (window.__kbdHides || 0) + 1; },
+    openGoogleSignIn: function () {
+      try { localStorage.setItem('mock.account', JSON.stringify({ name: 'Preview Listener', email: 'preview@example.com', channelHandle: '@preview' })); } catch (e) {}
+      setTimeout(function () { if (window.iPodApp && window.iPodApp.onAccountChanged) window.iPodApp.onAccountChanged(); }, 120);
+      return 'opened';
+    },
     refreshState: function () { return bridge.getState(); }
   };
   window.IpodNative = bridge;

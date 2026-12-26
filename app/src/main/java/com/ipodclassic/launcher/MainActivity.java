@@ -27,6 +27,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -46,6 +47,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final String TAG = "iPodLauncher";
     private static final String ASSET_URL = "file:///android_asset/index.html";
+    private static final int REQUEST_GOOGLE_SIGN_IN = 4217;
 
     private WebView webView;
     private Vibrator vibrator;
@@ -220,6 +222,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_GOOGLE_SIGN_IN && resultCode == RESULT_OK) {
+            dispatchToJs("window.iPodApp && window.iPodApp.onAccountChanged && window.iPodApp.onAccountChanged();");
+        }
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
@@ -331,7 +341,7 @@ public class MainActivity extends Activity {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "2.0.0";
+            return "2.1.0";
         }
     }
 
@@ -461,6 +471,50 @@ public class MainActivity extends Activity {
                     return "none";
                 }
             }
+        }
+
+        @JavascriptInterface
+        public void showKeyboard() {
+            mainHandler.post(() -> {
+                if (webView == null) {
+                    return;
+                }
+                try {
+                    webView.requestFocus();
+                    InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) {
+                        imm.showSoftInput(webView, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Could not show the keyboard", e);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void hideKeyboard() {
+            mainHandler.post(() -> {
+                try {
+                    InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null && webView != null) {
+                        imm.hideSoftInputFromWindow(webView.getWindowToken(), 0);
+                    }
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Could not hide the keyboard", e);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String openGoogleSignIn() {
+            mainHandler.post(() -> {
+                try {
+                    startActivityForResult(new Intent(MainActivity.this, AccountLoginActivity.class), REQUEST_GOOGLE_SIGN_IN);
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Could not open Google sign-in", e);
+                }
+            });
+            return "opened";
         }
 
         @JavascriptInterface

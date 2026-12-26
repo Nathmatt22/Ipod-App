@@ -8,25 +8,33 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.webkit.CookieManager
 import com.metrolist.innertubex.InnerTube
 import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.PlayableStream
 import com.metrolist.innertubex.extraction.YouTubeStreams
 import com.metrolist.innertubex.extraction.potoken.WebViewTokenProvider
+import com.metrolist.innertubex.models.AccountInfo
+import com.metrolist.innertubex.models.YouTubeClient
 import com.metrolist.innertubex.pages.AlbumItem
 import com.metrolist.innertubex.pages.BrowsePage
 import com.metrolist.innertubex.pages.PlaylistItem
 import com.metrolist.innertubex.pages.SearchFilter
 import com.metrolist.innertubex.pages.SongItem
 import com.metrolist.innertubex.pages.albumPage
+import com.metrolist.innertubex.pages.browsePage
 import com.metrolist.innertubex.pages.charts
 import com.metrolist.innertubex.pages.home
+import com.metrolist.innertubex.pages.moreSections
 import com.metrolist.innertubex.pages.playlistPage
 import com.metrolist.innertubex.pages.searchPage
+import com.metrolist.innertubex.utils.parseCookieString
+import com.metrolist.innertubex.utils.sanitizeCookieString
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +43,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -54,6 +63,9 @@ object IpodEngine {
     private const val RESOLVE_TIMEOUT_MS = 35 * 1000L
     private const val PAGE_TIMEOUT_MS = 20 * 1000L
     private const val EXTRA_TIMEOUT_MS = 15 * 1000L
+    private const val ACCOUNT_PREFS = "ipod_account"
+    private const val ACCOUNT_TIMEOUT_MS = 15 * 1000L
+    private const val MAX_ACCOUNT_PLAYLISTS = 6
 
     /** Callback used by the Java WebView bridge. */
     fun interface Callback {
@@ -61,6 +73,29 @@ object IpodEngine {
     }
 
     private data class CachedStream(val at: Long, val playable: PlayableStream)
+
+    private data class AccountState(
+        val signedIn: Boolean = false,
+        val name: String = "",
+        val email: String? = null,
+        val channelHandle: String? = null,
+        val thumbnailUrl: String? = null,
+        val authUser: String = "0",
+    )
+
+    private data class ParsedAccount(
+        val name: String,
+        val isSelected: Boolean,
+        val dataSyncId: String?,
+        val pageId: String?,
+    )
+
+    private data class TokenFields(
+        val cookie: String,
+        val visitorData: String?,
+        val dataSyncId: String?,
+        val authUser: String?,
+    )
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -77,6 +112,9 @@ object IpodEngine {
 
     @Volatile
     private var libraryLoadedAt = 0L
+
+    @Volatile
+    private var accountState = AccountState()
 
     private val playlistMap = ConcurrentHashMap<String, PlaylistData>()
     private val songCache = ConcurrentHashMap<String, Track>()
@@ -102,6 +140,7 @@ object IpodEngine {
                 }
             val innerTube = InnerTube(httpClient)
             innerTubeInstance = innerTube
+            restoreAccountSession(app, innerTube)
             val tokenProvider = WebViewTokenProvider(app)
             val youTubeStreams = YouTubeStreams(innerTube, tokenProvider)
             streams = youTubeStreams
@@ -164,6 +203,10 @@ object IpodEngine {
                         "get_playlist" -> opGetPlaylist(args)
                         "search_songs" -> opSearchSongs(args)
                         "play" -> opPlay(args)
+                        "account_status" -> opAccountStatus()
+                        "account_refresh" -> opAccountRefresh()
+                        "account_token_login" -> opTokenLogin(args)
+                        "account_signout" -> opAccountSignOut()
                         else -> throw ApiException(404, "Unknown operation: $op")
                     }
                 deliver(callback, callbackId, true, 200, result)
@@ -245,6 +288,10 @@ object IpodEngine {
                 "play" to "Plays a playlist or a list of songs",
                 "playback_control" to "Pauses, resumes or skips playback",
                 "now_playing" to "Returns the current playback state",
+                "account_status" to "Returns the signed-in YouTube Music account",
+                "account_refresh" to "Refreshes the signed-in account from YouTube Music",
+                "account_token_login" to "Signs in with a YouTube Music cookie or token",
+                "account_signout" to "Signs out of the YouTube Music account",
             )
         val names = JSONArray()
         operations.forEach { (name, description) ->
@@ -361,6 +408,394 @@ object IpodEngine {
         return JSONObject().put("queued_songs", tracks.size).toString()
     }
 
+    /* ---------------- Account ---------------- */
+
+    private fun accountJson(state: AccountState = accountState): JSONObject =
+        JSONObject()
+            .put("signedIn", state.signedIn)
+            .put("name", state.name)
+            .put("email", state.email ?: "")
+            .put("channelHandle", state.channelHandle ?: "")
+            .put("thumbnailUrl", state.thumbnailUrl ?: "")
+            .put("authUser", state.authUser)
+
+    private fun opAccountStatus(): String = accountJson().toString()
+
+    private fun restoreAccountSession(context: Context, innerTube: InnerTube) {
+        val prefs = context.getSharedPreferences(ACCOUNT_PREFS, Context.MODE_PRIVATE)
+        val cookie = prefs.getString("cookie", null)
+        if (cookie.isNullOrBlank()) return
+        val authUser = prefs.getString("authUser", "0") ?: "0"
+        innerTube.replaceSession(
+            cookie = cookie,
+            visitorData = prefs.getString("visitorData", null),
+            dataSyncId = prefs.getString("dataSyncId", null)?.takeIf { it.isNotBlank() },
+            authUser = authUser,
+            useLoginForBrowse = true,
+            delegatedSessionId = prefs.getString("delegatedSessionId", null)?.takeIf { it.isNotBlank() },
+        )
+        accountState =
+            AccountState(
+                signedIn = true,
+                name = prefs.getString("name", null)?.takeIf { it.isNotBlank() } ?: "YouTube Music",
+                email = prefs.getString("email", null)?.takeIf { it.isNotBlank() },
+                channelHandle = prefs.getString("channelHandle", null)?.takeIf { it.isNotBlank() },
+                thumbnailUrl = prefs.getString("thumbnailUrl", null)?.takeIf { it.isNotBlank() },
+                authUser = authUser,
+            )
+    }
+
+    private fun saveAccountSession(
+        context: Context,
+        cookie: String,
+        visitorData: String,
+        dataSyncId: String,
+        authUser: String,
+        delegatedSessionId: String?,
+        info: AccountInfo,
+    ) {
+        context
+            .getSharedPreferences(ACCOUNT_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("cookie", cookie)
+            .putString("visitorData", visitorData)
+            .putString("dataSyncId", dataSyncId)
+            .putString("authUser", authUser)
+            .putString("delegatedSessionId", delegatedSessionId ?: "")
+            .putString("name", info.name)
+            .putString("email", info.email ?: "")
+            .putString("channelHandle", info.channelHandle ?: "")
+            .putString("thumbnailUrl", info.thumbnailUrl ?: "")
+            .commit()
+        accountState =
+            AccountState(
+                signedIn = true,
+                name = info.name,
+                email = info.email,
+                channelHandle = info.channelHandle,
+                thumbnailUrl = info.thumbnailUrl,
+                authUser = authUser,
+            )
+    }
+
+    private fun isSignedIn(): Boolean = accountState.signedIn
+
+    private fun invalidateLibrary() {
+        playlists = emptyList()
+        playlistMap.clear()
+        libraryLoadedAt = 0L
+    }
+
+    private fun signOutInternal() {
+        appContext?.getSharedPreferences(ACCOUNT_PREFS, Context.MODE_PRIVATE)?.edit()?.clear()?.commit()
+        accountState = AccountState()
+        invalidateLibrary()
+        innerTubeInstance?.replaceSession(
+            cookie = null,
+            visitorData = null,
+            dataSyncId = null,
+            authUser = "0",
+            useLoginForBrowse = false,
+        )
+        mainHandler.post {
+            try {
+                val cookies = CookieManager.getInstance()
+                cookies.removeAllCookies(null)
+                cookies.flush()
+            } catch (error: Throwable) {
+                Log.w(TAG, "Could not clear sign-in cookies", error)
+            }
+        }
+    }
+
+    private fun opAccountSignOut(): String {
+        signOutInternal()
+        return accountJson().toString()
+    }
+
+    private suspend fun opAccountRefresh(): String {
+        if (!isSignedIn()) return accountJson().toString()
+        val context = appContext ?: throw ApiException(500, "The music engine is not ready.")
+        val candidate = innerTube().createIsolatedSession(includeAccount = true)
+        try {
+            val info = fetchAccountInfo(candidate)
+            context
+                .getSharedPreferences(ACCOUNT_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString("name", info.name)
+                .putString("email", info.email ?: "")
+                .putString("channelHandle", info.channelHandle ?: "")
+                .putString("thumbnailUrl", info.thumbnailUrl ?: "")
+                .commit()
+            accountState =
+                accountState.copy(
+                    name = info.name,
+                    email = info.email,
+                    channelHandle = info.channelHandle,
+                    thumbnailUrl = info.thumbnailUrl,
+                )
+            return accountJson().toString()
+        } catch (error: ApiException) {
+            if (error.status == 401 || error.status == 403) signOutInternal()
+            throw error
+        }
+    }
+
+    private suspend fun opTokenLogin(args: JSONObject): String {
+        val raw = args.optString("token", "").trim()
+        if (raw.isBlank()) throw ApiException(400, "Paste a YouTube Music cookie or a Metrolist token first.")
+        val fields = parseTokenInput(raw)
+        return completeSignIn(fields.cookie, fields.visitorData ?: "", fields.dataSyncId ?: "", fields.authUser ?: "0").toString()
+    }
+
+    private fun parseTokenInput(raw: String): TokenFields {
+        val fields = HashMap<String, String>()
+        val pattern =
+            Regex(
+                """\*\*\*\s*(INNERTUBE COOKIE|VISITOR DATA|DATASYNC ID|AUTH USER)\s*\*\*\*\s*=?\s*(.*?)(?=\n\s*\*\*\*|$)""",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+            )
+        for (match in pattern.findAll(raw)) {
+            val name = match.groupValues[1].trim().uppercase()
+            val value = match.groupValues[2].trim()
+            if (value.isNotEmpty()) fields[name] = value
+        }
+        val cookie = fields["INNERTUBE COOKIE"]?.takeIf { it.isNotBlank() } ?: raw.trim()
+        return TokenFields(
+            cookie = cookie,
+            visitorData = fields["VISITOR DATA"]?.takeIf { it.isNotBlank() },
+            dataSyncId = fields["DATASYNC ID"]?.takeIf { it.isNotBlank() },
+            authUser = fields["AUTH USER"]?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private suspend fun completeSignIn(
+        cookieRaw: String,
+        visitorRaw: String,
+        dataSyncRaw: String,
+        authUserRaw: String,
+    ): JSONObject {
+        val context = appContext ?: throw ApiException(500, "The music engine is not ready.")
+        val cookie =
+            try {
+                sanitizeCookieString(cookieRaw)
+            } catch (error: Exception) {
+                throw ApiException(400, "That cookie text is not valid.")
+            }
+        val cookieMap = runCatching { parseCookieString(cookie) }.getOrDefault(emptyMap())
+        val authCookies = listOf("SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID")
+        if (cookie.isBlank() || authCookies.none { !cookieMap[it].isNullOrBlank() }) {
+            throw ApiException(400, "No YouTube Music sign-in cookie was found. Try again or use Token sign-in.")
+        }
+        val visitor =
+            visitorRaw.filterNot { it.isWhitespace() }.takeIf { it.isNotBlank() }
+                ?: fetchVisitorForLogin()
+                ?: throw ApiException(500, "Could not start a YouTube Music session. Check your connection and try again.")
+        val authUser = authUserRaw.filter { it.isDigit() }.ifBlank { "0" }
+        val initialDataSync = sanitizeDataSyncId(dataSyncRaw)
+        val candidate = innerTube().createIsolatedSession(includeAccount = false)
+        candidate.replaceSession(
+            cookie = cookie,
+            visitorData = visitor,
+            dataSyncId = initialDataSync.takeIf { it.isNotBlank() },
+            authUser = authUser,
+            useLoginForBrowse = true,
+        )
+        val info = fetchAccountInfo(candidate)
+        val accounts = fetchAccountsList(candidate)
+        val active = accounts.firstOrNull { it.isSelected } ?: accounts.singleOrNull()
+        var dataSyncId = initialDataSync
+        var delegatedSessionId: String? = null
+        if (active != null) {
+            val rawSync = active.dataSyncId?.trim().orEmpty()
+            if (dataSyncId.isBlank()) {
+                val raw = rawSync.ifBlank { active.pageId?.trim().orEmpty() }
+                if (raw.isNotBlank()) dataSyncId = sanitizeDataSyncId(raw)
+            }
+            delegatedSessionId =
+                if ("||" in rawSync) {
+                    rawSync.substringBefore("||").trim().takeIf { it.isNotEmpty() && rawSync.substringAfter("||").isNotBlank() }
+                } else {
+                    active.pageId?.trim()?.takeIf { it.isNotEmpty() }
+                }
+        }
+        saveAccountSession(context, cookie, visitor, dataSyncId, authUser, delegatedSessionId, info)
+        innerTube().replaceSession(
+            cookie = cookie,
+            visitorData = visitor,
+            dataSyncId = dataSyncId.takeIf { it.isNotBlank() },
+            authUser = authUser,
+            useLoginForBrowse = true,
+            delegatedSessionId = delegatedSessionId,
+        )
+        invalidateLibrary()
+        return accountJson()
+    }
+
+    private suspend fun fetchVisitorForLogin(): String? =
+        try {
+            withTimeoutOrNull(ACCOUNT_TIMEOUT_MS) { innerTube().fetchFreshVisitorData() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            null
+        }
+
+    private suspend fun fetchAccountInfo(innerTube: InnerTube): AccountInfo {
+        val response =
+            try {
+                innerTube.accountMenu(YouTubeClient.WEB_REMIX)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                throw ApiException(0, "Cannot reach YouTube Music. Check your internet connection and try again.")
+            }
+        val status = response.status.value
+        val raw = runCatching { response.bodyAsText() }.getOrDefault("")
+        if (status == 401 || status == 403) throw ApiException(401, "Session expired. Sign in again.")
+        if (status !in 200..299) throw ApiException(status, "YouTube Music returned an error ($status).")
+        return parseAccountInfo(raw) ?: throw ApiException(401, "Sign-in was not accepted by YouTube Music.")
+    }
+
+    private suspend fun fetchAccountsList(innerTube: InnerTube): List<ParsedAccount> {
+        val response =
+            try {
+                innerTube.accountsList(YouTubeClient.WEB)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                return emptyList()
+            }
+        if (response.status.value !in 200..299) {
+            try {
+                response.bodyAsText()
+            } catch (_: Throwable) {
+                // Body is not needed for a failed accounts list request.
+            }
+            return emptyList()
+        }
+        val raw = runCatching { response.bodyAsText() }.getOrDefault("")
+        return parseAccounts(raw)
+    }
+
+    private fun sanitizeDataSyncId(raw: String): String {
+        val trimmed = raw.trim()
+        if ("||" !in trimmed) return trimmed
+        val page = trimmed.substringBefore("||").trim()
+        return page.ifBlank { trimmed.substringAfter("||").trim() }
+    }
+
+    private fun parseAccountInfo(raw: String): AccountInfo? {
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val header = findJsonObject(root, "activeAccountHeaderRenderer") ?: return null
+        val name = runsText(header.optJSONObject("accountName")) ?: return null
+        val thumbnails = header.optJSONObject("accountPhoto")?.optJSONArray("thumbnails")
+        val thumbnail =
+            if (thumbnails != null && thumbnails.length() > 0) {
+                thumbnails.optJSONObject(thumbnails.length() - 1)?.optString("url", "")?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+        return AccountInfo(
+            name = name,
+            email = runsText(header.optJSONObject("email")),
+            channelHandle = runsText(header.optJSONObject("channelHandle")),
+            thumbnailUrl = thumbnail,
+        )
+    }
+
+    private fun findJsonObject(element: Any?, key: String): JSONObject? {
+        when (element) {
+            is JSONObject -> {
+                val direct = element.optJSONObject(key)
+                if (direct != null) return direct
+                val keys = element.keys()
+                while (keys.hasNext()) {
+                    val found = findJsonObject(element.opt(keys.next()), key)
+                    if (found != null) return found
+                }
+            }
+            is JSONArray -> {
+                for (index in 0 until element.length()) {
+                    val found = findJsonObject(element.opt(index), key)
+                    if (found != null) return found
+                }
+            }
+        }
+        return null
+    }
+
+    private fun runsText(node: JSONObject?): String? {
+        if (node == null) return null
+        val simple = node.optString("simpleText", "").trim()
+        if (simple.isNotEmpty()) return simple
+        val runs = node.optJSONArray("runs") ?: return null
+        val builder = StringBuilder()
+        for (index in 0 until runs.length()) {
+            val text = runs.optJSONObject(index)?.optString("text", "") ?: ""
+            if (text.isNotEmpty()) builder.append(text)
+        }
+        return builder.toString().trim().takeIf { it.isNotEmpty() }
+    }
+
+    private fun parseAccounts(raw: String): List<ParsedAccount> {
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
+        val accounts = ArrayList<ParsedAccount>()
+        collectAccountItems(root, accounts)
+        return accounts.distinctBy { it.dataSyncId ?: it.pageId ?: it.name }
+    }
+
+    private fun collectAccountItems(element: Any?, into: MutableList<ParsedAccount>) {
+        when (element) {
+            is JSONObject -> {
+                val item = element.optJSONObject("accountItem") ?: element.optJSONObject("accountItemRenderer")
+                if (item != null) {
+                    val name =
+                        runsText(item.optJSONObject("accountName"))
+                            ?: runsText(item.optJSONObject("channelHandle"))
+                            ?: runsText(item.optJSONObject("accountByline"))
+                            ?: ""
+                    var dataSync: String? = null
+                    var pageId: String? = null
+                    val tokens =
+                        item
+                            .optJSONObject("serviceEndpoint")
+                            ?.optJSONObject("selectActiveIdentityEndpoint")
+                            ?.optJSONArray("supportedTokens")
+                    if (tokens != null) {
+                        for (index in 0 until tokens.length()) {
+                            val token = tokens.optJSONObject(index) ?: continue
+                            val sync = token.optJSONObject("datasyncIdToken")?.optString("datasyncIdToken", "").orEmpty()
+                            if (dataSync == null && sync.isNotBlank()) dataSync = sync
+                            val page = token.optJSONObject("pageIdToken")?.optString("pageId", "").orEmpty()
+                            if (pageId == null && page.isNotBlank()) pageId = page
+                        }
+                    }
+                    if (name.isNotBlank() || dataSync != null || pageId != null) {
+                        into.add(ParsedAccount(name, item.optBoolean("isSelected", false), dataSync, pageId))
+                    }
+                }
+                val keys = element.keys()
+                while (keys.hasNext()) collectAccountItems(element.opt(keys.next()), into)
+            }
+            is JSONArray -> {
+                for (index in 0 until element.length()) collectAccountItems(element.opt(index), into)
+            }
+        }
+    }
+
+    @JvmStatic
+    fun completeSignInFromLogin(cookie: String, visitorData: String, dataSyncId: String, authUser: String): String =
+        try {
+            val account = runBlocking { completeSignIn(cookie, visitorData, dataSyncId, authUser) }
+            JSONObject().put("ok", true).put("account", account).toString()
+        } catch (error: ApiException) {
+            JSONObject().put("ok", false).put("error", error.message ?: "Sign-in failed.").toString()
+        } catch (error: Throwable) {
+            Log.w(TAG, "Sign-in failed", error)
+            JSONObject().put("ok", false).put("error", "Could not sign in. Check your connection and try again.").toString()
+        }
+
     /* ---------------- Library ---------------- */
 
     private suspend fun ensureLibrary(force: Boolean = false): List<PlaylistData> {
@@ -386,6 +821,7 @@ object IpodEngine {
 
     private suspend fun fetchLibrary(): List<PlaylistData> = coroutineScope {
         val innerTube = innerTube()
+        val signedIn = isSignedIn()
         val homeDeferred =
             async {
                 try {
@@ -408,18 +844,61 @@ object IpodEngine {
                     null
                 }
             }
+        val likedDeferred =
+            async {
+                if (!signedIn) {
+                    null
+                } else {
+                    try {
+                        withTimeoutOrNull(PAGE_TIMEOUT_MS * 2) { fetchAccountLikedSongs(innerTube) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        Log.w(TAG, "Account liked songs failed: ${error.message ?: error.javaClass.simpleName}")
+                        null
+                    }
+                }
+            }
+        val accountPlaylistsDeferred =
+            async {
+                if (!signedIn) {
+                    emptyList()
+                } else {
+                    try {
+                        withTimeoutOrNull(PAGE_TIMEOUT_MS * 2) { fetchAccountPlaylists(innerTube) } ?: emptyList()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        Log.w(TAG, "Account playlists failed: ${error.message ?: error.javaClass.simpleName}")
+                        emptyList()
+                    }
+                }
+            }
         val pages: List<Pair<String, BrowsePage>> =
             listOfNotNull(
                 homeDeferred.await()?.let { "home" to it },
                 chartsDeferred.await()?.let { "charts" to it },
             )
-        if (pages.isEmpty()) {
+        val likedSongs = likedDeferred.await()
+        val accountPlaylists = accountPlaylistsDeferred.await()
+        if (pages.isEmpty() && likedSongs == null && accountPlaylists.isEmpty()) {
             throw ApiException(0, "Cannot reach YouTube Music. Check your internet connection and try again.")
         }
 
         val result = mutableListOf<PlaylistData>()
         val usedIds = HashSet<String>()
         var totalSongs = 0
+
+        if (likedSongs != null && likedSongs.songs.isNotEmpty() && usedIds.add(likedSongs.id)) {
+            result.add(likedSongs)
+            totalSongs += likedSongs.songs.size
+        }
+        for (playlist in accountPlaylists) {
+            if (playlist.songs.isNotEmpty() && usedIds.add(playlist.id)) {
+                result.add(playlist)
+                totalSongs += playlist.songs.size
+            }
+        }
 
         pages.forEach { (pageKey, page) ->
             page.sections.forEachIndexed { sectionIndex, section ->
@@ -522,6 +1001,118 @@ object IpodEngine {
 
     @Volatile
     private var innerTubeInstance: InnerTube? = null
+
+    private fun addSongsFromBrowsePage(page: BrowsePage, into: LinkedHashMap<String, Track>) {
+        for (section in page.sections) {
+            for (item in section.items) {
+                if (item !is SongItem) continue
+                val track = item.toTrack() ?: continue
+                if (!into.containsKey(track.id)) into[track.id] = track
+            }
+        }
+    }
+
+    private suspend fun fetchAccountLikedSongs(innerTube: InnerTube): PlaylistData? {
+        val page =
+            try {
+                innerTube.browsePage("FEmusic_liked_videos", setLogin = true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                return null
+            }
+        val songs = LinkedHashMap<String, Track>()
+        addSongsFromBrowsePage(page, songs)
+        var continuation = page.continuation
+        var morePages = 0
+        while (continuation != null && morePages < 2 && songs.size < 120) {
+            val token = continuation
+            val more =
+                try {
+                    withTimeoutOrNull(PAGE_TIMEOUT_MS) { innerTube.moreSections(token, setLogin = true) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    null
+                } ?: break
+            addSongsFromBrowsePage(more, songs)
+            continuation = more.continuation
+            morePages++
+        }
+        if (songs.isEmpty()) return null
+        val title = page.title?.trim()?.takeIf { it.isNotEmpty() } ?: "Liked Songs"
+        return PlaylistData("account-liked", title, songs.values.toList())
+    }
+
+    private suspend fun fetchAccountPlaylists(innerTube: InnerTube): List<PlaylistData> {
+        val page =
+            try {
+                innerTube.browsePage("FEmusic_liked_playlists", setLogin = true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                return emptyList()
+            }
+        val items = LinkedHashMap<String, PlaylistItem>()
+        fun collect(source: BrowsePage) {
+            source.sections.forEach { section ->
+                section.items.filterIsInstance<PlaylistItem>().forEach { item ->
+                    val id = item.playlistId.trim()
+                    if (id.isNotEmpty() && id != "LM" && !id.startsWith("LM") && !items.containsKey(id)) {
+                        items[id] = item
+                    }
+                }
+            }
+        }
+        collect(page)
+        var continuation = page.continuation
+        var morePages = 0
+        while (continuation != null && morePages < 1 && items.size < MAX_ACCOUNT_PLAYLISTS * 2) {
+            val token = continuation
+            val more =
+                try {
+                    withTimeoutOrNull(PAGE_TIMEOUT_MS) { innerTube.moreSections(token, setLogin = true) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    null
+                } ?: break
+            collect(more)
+            continuation = more.continuation
+            morePages++
+        }
+        if (items.isEmpty()) return emptyList()
+        val selected = items.entries.take(MAX_ACCOUNT_PLAYLISTS).toList()
+        return coroutineScope {
+            selected
+                .map { (id, item) ->
+                    async {
+                        val detail =
+                            try {
+                                withTimeoutOrNull(EXTRA_TIMEOUT_MS) { innerTube.playlistPage(id, setLogin = true) }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Throwable) {
+                                null
+                            } ?: return@async null
+                        val songs =
+                            detail.items.items
+                                .filterIsInstance<SongItem>()
+                                .mapNotNull { it.toTrack() }
+                                .distinctBy { it.id }
+                        if (songs.isEmpty()) {
+                            null
+                        } else {
+                            val title =
+                                detail.playlist.title.trim().ifEmpty {
+                                    item.title.trim().ifEmpty { "Playlist" }
+                                }
+                            PlaylistData("pl:$id", title, songs)
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+        }
+    }
 
     private suspend fun fetchSinglePlaylist(rawId: String): PlaylistData? {
         val id = rawId.removePrefix("pl:")

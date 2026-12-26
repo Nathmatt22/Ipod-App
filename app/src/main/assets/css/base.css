@@ -45,10 +45,11 @@ button{font-family:inherit}
   -webkit-filter:blur(4px);filter:blur(4px);
 }
 
-/* ===== LCD: full-width screen seated at the top edge ===== */
+/* ===== LCD: screen seated near the top edge with a small bezel margin ===== */
 .screen{
-  position:absolute;left:0;top:0;width:100%;height:75vw;overflow:hidden;background:#fff;z-index:5;
-  box-shadow:0 3px 10px rgba(0,0,0,.6),0 1px 0 rgba(0,0,0,.9);
+  position:absolute;left:5.2%;top:2.4vw;width:89.6%;height:67.2vw;overflow:hidden;background:#fff;z-index:5;
+  border-radius:3.4% / 4.6%;
+  box-shadow:0 4px 12px rgba(0,0,0,.6),0 1px 0 rgba(0,0,0,.85),0 0 0 1px rgba(0,0,0,.45);
 }
 .lcd{
   position:absolute;left:0;top:0;width:320px;height:240px;overflow:hidden;background:#fff;
