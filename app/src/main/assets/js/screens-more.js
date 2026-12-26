@@ -1,0 +1,238 @@
+/* ===== Extras and Settings screens ===== */
+(function () {
+  'use strict';
+  var Ipod = window.Ipod, st = Ipod.state, api = Ipod.api, ui = Ipod.ui, icons = Ipod.icons, $ = Ipod.$;
+  var S = Ipod.screens, esc = Ipod.esc;
+
+  function nav(name, params) { if (Ipod.app) Ipod.app.navigate(name, params || {}); }
+  S.aboutPage = 0;
+
+  /* ================= EXTRAS ================= */
+  S.buildExtras = function (view) {
+    var rows = [
+      { label: 'Alarms', onSelect: function () { nav('notAvailable', { title: 'Alarms', note: 'Alarms are not included in the iPod Classic launcher. Use your phone Clock app for alarms.' }); } },
+      { label: 'Calendars', onSelect: function () { nav('notAvailable', { title: 'Calendars', note: 'Calendars are not included in the iPod Classic launcher.' }); } },
+      { label: 'Clocks', onSelect: function () { nav('clocks'); } },
+      { label: 'Contacts', onSelect: function () { nav('notAvailable', { title: 'Contacts', note: 'Contacts are not included in the iPod Classic launcher.' }); } },
+      { label: 'Games', onSelect: function () { nav('notAvailable', { title: 'Games', note: 'Games are not included. The Click Wheel is reserved for music.' }); } },
+      { label: 'Notes', onSelect: function () { nav('notes'); } },
+      { label: 'Stopwatch', onSelect: function () { nav('stopwatch'); } }
+    ];
+    return S.listPage(view, 'Extras', rows, { split: true, statusTitle: 'Extras' });
+  };
+
+  S.buildNotAvailable = function (view) {
+    return S.emptyPage(view, view.params.title || 'Extras', 'Not Available', view.params.note || 'This extra is not available.');
+  };
+
+  S.buildClocks = function (view) {
+    view._rows = []; view._rowSelector = null;
+    var marks = '';
+    for (var i = 0; i < 60; i++) {
+      var major = i % 5 === 0;
+      marks += '<div class="clock-mark' + (major ? '' : ' minor') + '" style="-webkit-transform:rotate(' + (i * 6) + 'deg);transform:rotate(' + (i * 6) + 'deg)"><i></i></div>';
+    }
+    return {
+      html: ui.statusbarHtml('Clocks') +
+        '<div class="clock-wrap"><div class="clock-face">' + marks +
+        '<div class="clock-hand hour" id="clockHour"></div><div class="clock-hand minute" id="clockMinute"></div>' +
+        '<div class="clock-hand second" id="clockSecond"></div><div class="clock-cap"></div></div>' +
+        '<div class="clock-digital" id="clockDigital">--:--</div><div class="clock-date" id="clockDate"></div></div>',
+      cls: 'clock-page', interactive: false
+    };
+  };
+
+  S.buildStopwatch = function (view) {
+    view._rows = []; view._rowSelector = null;
+    return {
+      html: ui.statusbarHtml('Stopwatch') +
+        '<div class="sw-body"><div class="sw-time" id="swTime">00:00.00</div>' +
+        '<div class="sw-state" id="swState">Stopped</div>' +
+        '<div class="sw-laps" id="swLaps"></div>' +
+        '<div class="sw-hint" id="swHint">Center: Start  ·  Wheel: Reset</div></div>',
+      cls: 'sw-page', interactive: false
+    };
+  };
+
+  var NOTE_KEY = 'ipodclassic.note.v1';
+  S.getNote = function () {
+    try { return window.localStorage.getItem(NOTE_KEY) || ''; } catch (e) { return ''; }
+  };
+  S.setNote = function (text) {
+    try { window.localStorage.setItem(NOTE_KEY, text || ''); } catch (e) {}
+  };
+  S.buildNotes = function (view) {
+    view._rows = []; view._rowSelector = null;
+    view._actions = [
+      {
+        label: 'Save Note', run: function (v) {
+          var ta = $('noteText'); if (!ta) return;
+          S.setNote(ta.value);
+          api.haptic('select');
+          ui.openModal({ title: 'Notes', text: 'Note saved on this iPod.', buttons: [{ label: 'OK' }] });
+        }
+      },
+      {
+        label: 'Clear Note', run: function (v) {
+          var ta = $('noteText'); if (!ta) return;
+          ta.value = ''; S.setNote('');
+          api.haptic('select');
+        }
+      },
+      { label: 'Done', run: function () { Ipod.app.back(); } }
+    ];
+    var actionsHtml = '';
+    for (var i = 0; i < view._actions.length; i++) {
+      actionsHtml += '<div class="form-action-row' + (i === 0 ? ' primary' : '') + (i === (view.cursor || 0) ? ' selected' : '') + '" data-form-index="' + i + '">' + esc(view._actions[i].label) + '</div>';
+    }
+    return {
+      html: ui.statusbarHtml('Notes') +
+        '<div class="form-body" style="top:23px;bottom:0">' +
+        '<div class="form-intro">Quick Note  ·  saved on this device</div>' +
+        '<textarea id="noteText" class="form-input" spellcheck="false" placeholder="Write a note with the keyboard…" style="height:96px;padding:5px 7px;line-height:17px;resize:none;overflow:auto">' + esc(S.getNote()) + '</textarea>' +
+        '<div class="form-actions">' + actionsHtml + '</div>' +
+        '<div class="form-note">Touch the note to type. Turn the wheel to choose an action, then press Center.</div></div>',
+      cls: 'form-page', interactive: true
+    };
+  };
+
+  /* ================= SETTINGS ================= */
+  S.buildSettings = function (view) {
+    var p = st.prefs;
+    var clickerRow = {
+      label: 'Clicker', value: p.clicker ? 'On' : 'Off', onSelect: function () {
+        p.clicker = !p.clicker; Ipod.savePrefs();
+        clickerRow.value = p.clicker ? 'On' : 'Off';
+        api.haptic('select');
+        if (p.clicker) Ipod.clicker.play('press');
+        Ipod.app.updateRowsDom(view);
+      }
+    };
+    var hapticsRow = {
+      label: 'Wheel Haptics', value: p.haptics ? 'On' : 'Off', onSelect: function () {
+        p.haptics = !p.haptics; Ipod.savePrefs();
+        hapticsRow.value = p.haptics ? 'On' : 'Off';
+        Ipod.app.updateRowsDom(view);
+        if (p.haptics) api.haptic('select');
+      }
+    };
+    var rows = [
+      { label: 'About', onSelect: function () { S.aboutPage = 0; nav('settingsAbout'); } },
+      { label: 'Metrolist', onSelect: function () { nav('settingsMetrolist'); } },
+      { label: 'Shuffle', value: Ipod.shuffleLabel(p.shuffle), onSelect: function () { nav('settingsShuffle'); } },
+      clickerRow,
+      hapticsRow,
+      { label: 'Brightness', value: p.brightness + '%', onSelect: function () { nav('settingsBrightness'); } },
+      { label: 'Main Menu', onSelect: function () { nav('settingsMainMenu'); } },
+      { label: 'Reset Settings', onSelect: function () { Ipod.app.confirmResetSettings(view); } }
+    ];
+    return S.listPage(view, 'Settings', rows, { split: true, statusTitle: 'Settings' });
+  };
+
+  S.buildSettingsShuffle = function (view) {
+    var opts = [['off', 'Off'], ['songs', 'Songs'], ['albums', 'Albums']];
+    var rows = [];
+    for (var i = 0; i < opts.length; i++) {
+      (function (val, label) {
+        rows.push({
+          label: label, checked: (st.prefs.shuffle || 'off') === val,
+          onSelect: function () {
+            st.prefs.shuffle = val; Ipod.savePrefs();
+            for (var j = 0; j < rows.length; j++) rows[j].checked = (opts[j][0] === val);
+            api.haptic('select');
+            Ipod.app.updateRowsDom(view);
+          }
+        });
+      })(opts[i][0], opts[i][1]);
+    }
+    return S.listPage(view, 'Shuffle', rows, {});
+  };
+
+  S.buildSettingsMainMenu = function (view) {
+    var keys = [['music', 'Music'], ['videos', 'Videos'], ['photos', 'Photos'], ['podcasts', 'Podcasts'], ['extras', 'Extras'], ['settings', 'Settings'], ['shuffleSongs', 'Shuffle Songs']];
+    var rows = [];
+    for (var i = 0; i < keys.length; i++) {
+      (function (key, label) {
+        var row = {
+          label: label, checked: !!st.prefs.mainMenu[key],
+          onSelect: function () {
+            st.prefs.mainMenu[key] = !st.prefs.mainMenu[key];
+            Ipod.savePrefs();
+            row.checked = !!st.prefs.mainMenu[key];
+            api.haptic('select');
+            Ipod.app.updateRowsDom(view);
+          }
+        };
+        rows.push(row);
+      })(keys[i][0], keys[i][1]);
+    }
+    rows.push({ label: 'Done', chevron: false, onSelect: function () { Ipod.app.back(); } });
+    return S.listPage(view, 'Main Menu', rows, {});
+  };
+
+  S.buildSettingsBrightness = function (view) {
+    view._rows = []; view._rowSelector = null;
+    return {
+      html: ui.statusbarHtml('Brightness') +
+        '<div class="slider-body"><div class="slider-desc">Turn the wheel to adjust the screen brightness.</div>' +
+        '<div class="slider-row"><span class="slider-sun small">' + icons.sunSmall + '</span>' +
+        '<div class="slider-track"><div class="slider-fill" id="sliderFill"></div><div class="slider-thumb" id="sliderThumb"></div></div>' +
+        '<span class="slider-sun big">' + icons.sunBig + '</span></div>' +
+        '<div class="slider-value" id="sliderValue"></div>' +
+        '<div class="slider-hint">Wheel: adjust  ·  MENU: back</div></div>',
+      cls: 'slider-page', interactive: false
+    };
+  };
+
+  S.buildSettingsAbout = function (view) {
+    view._rows = []; view._rowSelector = null;
+    var lib = st.library, page = Ipod.clamp(view.page || 0, 0, 2);
+    var inner = '';
+    if (page === 0) {
+      inner = '<div class="about-head">iPod Classic Launcher</div>' +
+        '<div class="about-row">Songs<span>' + lib.songs.length + '</span></div>' +
+        '<div class="about-row">Playlists<span>' + lib.playlists.length + '</span></div>' +
+        '<div class="about-row">Artists<span>' + lib.artists.length + '</span></div>' +
+        '<div class="about-row">Albums<span>' + lib.albums.length + '</span></div>' +
+        '<div class="about-row">Metrolist<span class="' + (st.connected ? 'good' : '') + '">' + (st.connected ? 'Connected' : 'Not Connected') + '</span></div>' +
+        '<div class="about-row">Server<span>' + esc((st.native.host || '127.0.0.1') + ':' + (st.native.port || 8765)) + '</span></div>' +
+        '<div class="about-row">Version<span>1.0.0</span></div>';
+    } else if (page === 1) {
+      var savedAt = lib.loadedAt ? new Date(lib.loadedAt) : null;
+      var when = savedAt ? (savedAt.toLocaleDateString() + ' ' + savedAt.toLocaleTimeString().replace(/:\d\d$/, '')) : 'Never';
+      var bytes = 0;
+      try { bytes = (window.localStorage.getItem('ipodclassic.library.v2') || '').length; } catch (e) {}
+      inner = '<div class="about-head">Library &amp; Device</div>' +
+        '<div class="about-row">Library Source<span>' + (lib.fromCache ? 'Cached Library' : (st.connected ? 'Metrolist Live' : 'None')) + '</span></div>' +
+        '<div class="about-row">Last Update<span>' + esc(when) + '</span></div>' +
+        '<div class="about-row">Cache Size<span>' + Math.max(1, Math.round(bytes / 1024)) + ' KB</span></div>' +
+        '<div class="about-row">Android SDK<span>' + (st.native.sdkInt || '—') + '</span></div>' +
+        '<div class="about-row">Device<span>' + esc(st.native.model || 'Android') + '</span></div>' +
+        '<div class="about-row">Metrolist Needs<span>Android 7.0+</span></div>' +
+        '<div class="about-row">Launcher Needs<span>Android 6.0+</span></div>';
+    } else {
+      inner = '<div class="about-head">Credits &amp; Legal</div>' +
+        '<div class="about-row">Project<span>Fan-made launcher</span></div>' +
+        '<div class="about-row">Apple / iPod<span>Not affiliated</span></div>' +
+        '<div class="about-row">Metrolist<span>GPL-3.0</span></div>' +
+        '<div class="about-row">Open Sans<span>SIL OFL 1.1</span></div>' +
+        '<div class="about-row">Artwork<span>Generated / YouTube</span></div>' +
+        '<div class="about-row">Remote API<span>Metrolist 14.2+</span></div>' +
+        '<div class="about-row">Local Only<span>127.0.0.1:8765</span></div>';
+    }
+    return {
+      html: ui.statusbarHtml('About') + '<div class="about-body">' + inner + '</div>' +
+        '<div class="about-hint">Page ' + (page + 1) + ' of 3  ·  Turn the wheel to change page</div>',
+      cls: 'about-page', interactive: false
+    };
+  };
+
+  S.updateSliderDom = function () {
+    var b = (st.prefs && st.prefs.brightness) || 100;
+    var pct = (b - 20) / 80 * 100;
+    var fill = $('sliderFill'), thumb = $('sliderThumb'), val = $('sliderValue');
+    if (fill) fill.style.width = pct + '%';
+    if (thumb) thumb.style.left = pct + '%';
+    if (val) val.innerHTML = b + '<small>%</small>';
+  };
+})();
