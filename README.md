@@ -6,7 +6,9 @@ Un lanceur Android (application d'accueil) **plein écran** qui reproduit l'iPod
 
 L'écran 320×240 (4:3) est légèrement réduit par rapport à la dalle (petites marges latérales, coins arrondis) et la Click Wheel tactile occupe le reste de l'écran, sans coque factice. Menus et polices fidèles, retour haptique sur la roue.
 
-**APK prêt à installer : [dist/iPodClassic-Launcher-2.2.0.apk](dist/iPodClassic-Launcher-2.2.0.apk)** (~6,7 Mo, `minSdk 24` / Android 7.0+, `targetSdk 35`, `versionName 2.2.0`).
+**APK prêt à installer : [dist/iPodClassic-Launcher-2.2.1.apk](dist/iPodClassic-Launcher-2.2.1.apk)** (~6,7 Mo, `minSdk 24` / Android 7.0+, `targetSdk 35`, `versionName 2.2.1`).
+
+La 2.2.1 corrige la liste d'applications : sans déclaration `<queries>` dans le manifeste, Android 11+ ne laissait voir que le Play Store. Le manifeste demande maintenant les activités `MAIN` / `LAUNCHER`, donc toutes les applis installées apparaissent. La 2.2.1 introduit aussi une **clé de signature release fixe**, commune aux builds locaux et à la CI : les nouvelles versions s'installent par-dessus les précédentes (voir Installation).
 
 La 2.2.0 remplace `Extras › Games` par **`Extras › Apps`** : liste de toutes les applications installées par l'utilisateur (hors applis système et hors lanceur), avec la liste à gauche et l'icône de l'application sélectionnée à droite. `Extras › Alarms`, `Calendars` et `Contacts` utilisent les données du téléphone quand elles sont lisibles (prochaine alarme, événements des 30 prochains jours, contacts avec numéro) et ouvrent sinon l'application correspondante ; `Clocks`, `Stopwatch` et `Notes` restent intégrés.
 
@@ -26,7 +28,7 @@ Le projet est distribué sous **GPL-3.0** (voir [LICENSE](LICENSE) et [NOTICE](N
 | --- | --- | --- |
 | ![Extras](docs/screens/extras.jpg) | ![Horloge](docs/screens/clocks.jpg) | ![Chronomètre](docs/screens/stopwatch.jpg) |
 
-> Captures prises dans le harnais de prévisualisation navigateur avec une bibliothèque factice (voir plus bas), pas sur un appareil Android réel. Les captures n'ont pas été refaites pour les versions 2.1.0 à 2.2.0 : elles ne montrent ni le clavier de recherche, ni les écrans de compte, ni `Extras › Apps`, `Calendars` et `Contacts`.
+> Captures prises dans le harnais de prévisualisation navigateur avec une bibliothèque factice (voir plus bas), pas sur un appareil Android réel. Les captures n'ont pas été refaites pour les versions 2.1.0 à 2.2.1 : elles ne montrent ni le clavier de recherche, ni les écrans de compte, ni `Extras › Apps`, `Calendars` et `Contacts`.
 
 ---
 
@@ -75,18 +77,13 @@ Le projet est distribué sous **GPL-3.0** (voir [LICENSE](LICENSE) et [NOTICE](N
 
 ## Installation
 
-1. Copier [l'APK](dist/iPodClassic-Launcher-2.2.0.apk) sur le téléphone et l'installer (autoriser les sources inconnues).
+1. Copier [l'APK](dist/iPodClassic-Launcher-2.2.1.apk) sur le téléphone et l'installer (autoriser les sources inconnues).
 2. Pour l'utiliser comme écran d'accueil : **Paramètres Android › Applications › Application d'accueil par défaut › iPod**. En cas de perte de connexion, l'écran `Connection` propose `Home Settings` pour ouvrir ce réglage.
 3. Ouvrir l'application : la bibliothèque se charge depuis YouTube Music. Si le réseau est absent, choisir `Use Cached Library` pour retrouver la dernière bibliothèque enregistrée.
 
-L'APK fourni est signé avec la clé de débogage standard (installable telle quelle). Pour une distribution ou des mises à jour signées avec votre propre clé, créez `keystore.properties` à la racine :
+L'APK release (build local et CI) est signé avec une **clé fixe fournie dans le dépôt** : `keystore.properties` à la racine et `keystore/ipod-release.p12` (alias `ipodclassic`, mots de passe `ipodclassic`). Toutes les versions partagent donc la même signature : une nouvelle version s'installe par-dessus la précédente sans désinstallation, que l'APK vienne de `dist/` ou de la release GitHub. Cette clé étant publique, elle ne protège pas contre une réinstallation frauduleuse ; pour utiliser votre propre clé, remplacez `keystore.properties` et le fichier de clé (ou stockez-les dans des secrets CI).
 
-```properties
-storeFile=chemin/vers/ma-cle.jks
-storePassword=motdepasse
-keyAlias=alias
-keyPassword=motdepasse
-```
+Les APK publiés jusqu'à la 2.2.0 comprise étaient signés avec une clé de débogage propre à chaque build : pour passer à la 2.2.1, désinstallez une fois la version installée. Ensuite, les mises à jour s'installent directement.
 
 ## Utilisation du Click Wheel
 
@@ -105,7 +102,7 @@ Prérequis : **JDK 21**, Android SDK avec la plateforme **Android 37.0** et les 
 ```bash
 ./gradlew assembleRelease
 # → app/build/outputs/apk/release/app-release.apk
-cp app/build/outputs/apk/release/app-release.apk dist/iPodClassic-Launcher-2.2.0.apk
+cp app/build/outputs/apk/release/app-release.apk dist/iPodClassic-Launcher-2.2.1.apk
 ```
 
 Dépendances principales : InnerTubeX (JitPack, commit `c49be6d…`), Ktor client OkHttp 3.6.2, Media3 ExoPlayer + HLS 1.11.2, kotlinx-coroutines. L'interface reste dans `app/src/main/assets` (HTML/CSS/JS ES5 compatible avec les anciens WebView).
@@ -127,6 +124,7 @@ app/src/main/res/                                              icônes, thème, 
 preview/                                                       Harnais navigateur (mock du bridge, jamais embarqué dans l'APK)
 docs/screens/                                                  Captures pour ce README
 dist/                                                          APK release
+dist/ + keystore/ + keystore.properties                       APK et clé de signature release fixe
 LICENSE, NOTICE                                                Licence GPL-3.0 et crédits
 ```
 
@@ -146,15 +144,15 @@ Le workflow [`.github/workflows/android.yml`](.github/workflows/android.yml) s'e
 - installe JDK 21 et les SDK Android `platforms;android-37.0` + `build-tools;37.0.0` ;
 - construit les APK **release** et **debug** (InnerTubeX est résolu depuis JitPack) ;
 - renomme et publie les deux APK en artefacts du run (`iPodClassic-Launcher-release`, `iPodClassic-Launcher-debug`, conservés 30 jours) ;
-- publie une **release GitHub** contenant les deux APK et les notes de version générées : une fois par version, au premier `push` sur `main` (tag `v<versionName>`, par exemple `v2.2.0`), ou pour chaque tag poussé s'il n'a pas encore de release.
+- publie une **release GitHub** contenant les deux APK et les notes de version générées : une fois par version, au premier `push` sur `main` (tag `v<versionName>`, par exemple `v2.2.1`), ou pour chaque tag poussé s'il n'a pas encore de release.
 
-Sans `keystore.properties`, l'APK release du CI est signé avec la clé de débogage, comme celui de `dist/`.
+Le CI signe l'APK release avec `keystore.properties` et `keystore/ipod-release.p12`, la même clé que les builds locaux et `dist/`. Sans `keystore.properties`, Gradle retombe sur la clé de débogage.
 
 ## État de vérification
 
-- **Vérifié** : build debug et release Gradle sans erreur (JDK 21, AGP 9.5.3, Kotlin 2.5.0, compileSdk 37.0) ; manifeste contrôlé avec `aapt2` (`com.ipodclassic.launcher`, `minSdk 24`, `targetSdk 35`, version 2.2.0, `PlaybackService` `mediaPlayback`, `WebViewPoTokenService` en processus `:potoken`, `AccountLoginActivity`, permissions `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `READ_CALENDAR`, `READ_CONTACTS`) ; signature v2 et alignement contrôlés avec `apksigner`/`zipalign` ; classes InnerTubeX présentes dans le dex.
+- **Vérifié** : build debug et release Gradle sans erreur (JDK 21, AGP 9.5.3, Kotlin 2.5.0, compileSdk 37.0) ; manifeste contrôlé avec `aapt2` (`com.ipodclassic.launcher`, `minSdk 24`, `targetSdk 35`, version 2.2.1, requête `<queries>` `MAIN`/`LAUNCHER`, `PlaybackService` `mediaPlayback`, `WebViewPoTokenService` en processus `:potoken`, `AccountLoginActivity`, permissions `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `READ_CALENDAR`, `READ_CONTACTS`) ; signature v2 et alignement contrôlés avec `apksigner`/`zipalign` ; classes InnerTubeX présentes dans le dex.
 - **Vérifié dans le navigateur (Chromium, harnais mock)** pour la version 2.1.0 : clavier de recherche QWERTY à la roue et au doigt, clavier Android simulé (focus du champ, saisie, Entrée), résultats de recherche et leur défilement, réduction de l'écran et de la roue, défilement jusqu'au bas des listes (Songs, résultats) avec barre, écran `Settings › Account` (Google simulé, jeton, Refresh, Sign Out) et apparition de « Liked Songs » / « My Mix » dans la bibliothèque. Les captures du README datent de la version 2.0.0. La 2.1.1 ne modifie que `AccountLoginActivity`, l'interface et `IpodEngine` (côté natif) : le harnais navigateur n'est pas concerné.
-- **Non vérifié** : exécution sur un appareil Android réel ou un émulateur (aucun appareil disponible ici), lancement du service de lecture, lecture réelle d'un morceau YouTube Music via InnerTubeX, jeton PO WebView, flux SABR, comportement réseau réel et rendu du WebView Android 7. La connexion Google réelle dans la WebView (`AccountLoginActivity`), le clavier Android natif et la bibliothèque InnerTube connectée (Liked Songs, playlists) n'ont pas pu être testés ici : le harnais simule le compte. Les écrans 2.2.0 (`Extras › Apps`, `Alarms`, `Calendars`, `Contacts`) sont vérifiés dans le harnais navigateur avec des applications, événements et contacts factices, et par compilation seulement côté Android : liste réelle des applis installées, icônes réelles, permissions calendrier/contacts, ouverture des applis et des intents ne sont pas testés sur téléphone. Les correctifs de connexion 2.1.1 et 2.1.2 (vérification périodique, bouton `Complete`, cookies fusionnés, délai sur `accountsList`, `ContentNegotiation` JSON installé sur le client Ktor) sont vérifiés par compilation seulement ; en cas de souci sur téléphone, `adb logcat -s iPodLogin iPodEngine` indique l'étape atteinte. Ces points restent à valider sur téléphone, avec le fallback `Sign in with Token` si Google bloque la WebView.
+- **Non vérifié** : exécution sur un appareil Android réel ou un émulateur (aucun appareil disponible ici), lancement du service de lecture, lecture réelle d'un morceau YouTube Music via InnerTubeX, jeton PO WebView, flux SABR, comportement réseau réel et rendu du WebView Android 7. La connexion Google réelle dans la WebView (`AccountLoginActivity`), le clavier Android natif et la bibliothèque InnerTube connectée (Liked Songs, playlists) n'ont pas pu être testés ici : le harnais simule le compte. Les écrans 2.2.0/2.2.1 (`Extras › Apps`, `Alarms`, `Calendars`, `Contacts`) sont vérifiés dans le harnais navigateur avec des applications, événements et contacts factices, et par compilation seulement côté Android : liste réelle des applis installées (corrigée en 2.2.1 par `<queries>`, non testée sur téléphone), icônes réelles, permissions calendrier/contacts, ouverture des applis et des intents ne sont pas testés sur téléphone. La signature fixe 2.2.1 est vérifiée localement et sur l'APK de la release GitHub (même empreinte que `dist/`). Les correctifs de connexion 2.1.1 et 2.1.2 (vérification périodique, bouton `Complete`, cookies fusionnés, délai sur `accountsList`, `ContentNegotiation` JSON installé sur le client Ktor) sont vérifiés par compilation seulement ; en cas de souci sur téléphone, `adb logcat -s iPodLogin iPodEngine` indique l'étape atteinte. Ces points restent à valider sur téléphone, avec le fallback `Sign in with Token` si Google bloque la WebView.
 
 ## Crédits et licence
 

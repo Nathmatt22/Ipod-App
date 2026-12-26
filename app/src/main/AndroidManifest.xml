@@ -13,6 +13,14 @@
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="true" />
 
+    <!-- Android 11+ package visibility: let Extras > Apps see every installed launcher app. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:fullBackupContent="false"

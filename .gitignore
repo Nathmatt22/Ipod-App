@@ -9,10 +9,8 @@ captures/
 .externalNativeBuild/
 .cxx/
 
-# Signing secrets
-keystore.properties
-*.jks
-*.keystore
+# The shared release signing key and keystore.properties are tracked on purpose,
+# so local builds and CI releases keep the same signature.
 
 # Local tooling and research (not part of the app)
 tools/

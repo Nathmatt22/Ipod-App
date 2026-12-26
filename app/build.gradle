@@ -14,14 +14,15 @@ android {
         applicationId 'com.ipodclassic.launcher'
         minSdk 24
         targetSdk 35
-        versionCode 7
-        versionName '2.2.0'
+        versionCode 8
+        versionName '2.2.1'
     }
 
     signingConfigs {
         release {
-            // The personal release key is kept outside version control.
-            // When it is absent, the standard debug key keeps the APK installable.
+            // keystore.properties and the key in keystore/ are tracked, so every
+            // local build and CI release shares the same signature and updates install.
+            // When they are absent, the standard debug key keeps the APK installable.
             def propsFile = rootProject.file('keystore.properties')
             if (propsFile.exists()) {
                 def props = new Properties()
