@@ -34,7 +34,10 @@ import com.metrolist.innertubex.utils.sanitizeCookieString
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.statement.bodyAsText
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -133,6 +136,12 @@ object IpodEngine {
             val httpClient =
                 HttpClient(OkHttp) {
                     expectSuccess = false
+                    // Signed-in InnerTube calls (account menu, library, player) send serialized JSON
+                    // bodies through a client that inherits this configuration. The library only
+                    // installs JSON on its anonymous client, so it must be installed here too.
+                    install(ContentNegotiation) {
+                        json(Json { ignoreUnknownKeys = true; explicitNulls = false })
+                    }
                     install(HttpTimeout) {
                         requestTimeoutMillis = 45_000
                         connectTimeoutMillis = 15_000
@@ -654,6 +663,7 @@ object IpodEngine {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
+                Log.w(TAG, "Account menu request failed: ${error.javaClass.simpleName}: ${error.message}")
                 throw ApiException(0, "Cannot reach YouTube Music. Check your internet connection and try again.")
             }
         val status = response.status.value

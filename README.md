@@ -6,9 +6,9 @@ Un lanceur Android (application d'accueil) **plein écran** qui reproduit l'iPod
 
 L'écran 320×240 (4:3) est légèrement réduit par rapport à la dalle (petites marges latérales, coins arrondis) et la Click Wheel tactile occupe le reste de l'écran, sans coque factice. Menus et polices fidèles, retour haptique sur la roue.
 
-**APK prêt à installer : [dist/iPodClassic-Launcher-2.1.1.apk](dist/iPodClassic-Launcher-2.1.1.apk)** (~6,7 Mo, `minSdk 24` / Android 7.0+, `targetSdk 35`, `versionName 2.1.1`).
+**APK prêt à installer : [dist/iPodClassic-Launcher-2.1.2.apk](dist/iPodClassic-Launcher-2.1.2.apk)** (~6,7 Mo, `minSdk 24` / Android 7.0+, `targetSdk 35`, `versionName 2.1.2`).
 
-La 2.1.1 corrige la connexion du compte après la WebView Google (2.1.0) : la validation ne dépend plus de `onPageFinished`, elle se répète tant que la page YouTube Music est ouverte et un bouton `Complete` permet de la lancer à la main.
+La 2.1.1 rend la validation du compte indépendante de `onPageFinished` : elle se répète tant que la page YouTube Music est ouverte et un bouton `Complete` permet de la lancer à la main. La 2.1.2 corrige la cause réelle du blocage : le client HTTP de l'application n'installait pas la sérialisation JSON de Ktor, donc toutes les requêtes avec compte échouaient avant l'envoi (validation `accountMenu`, bibliothèque connectée, lecture en compte). La 2.1.1 seule ne pouvait pas fonctionner.
 
 Le projet est distribué sous **GPL-3.0** (voir [LICENSE](LICENSE) et [NOTICE](NOTICE)), en raison de l'intégration d'InnerTubeX, la bibliothèque moteur de Metrolist.
 
@@ -24,7 +24,7 @@ Le projet est distribué sous **GPL-3.0** (voir [LICENSE](LICENSE) et [NOTICE](N
 | --- | --- | --- |
 | ![Extras](docs/screens/extras.jpg) | ![Horloge](docs/screens/clocks.jpg) | ![Chronomètre](docs/screens/stopwatch.jpg) |
 
-> Captures prises dans le harnais de prévisualisation navigateur avec une bibliothèque factice (voir plus bas), pas sur un appareil Android réel. Les captures n'ont pas été refaites pour les versions 2.1.0 et 2.1.1 : elles ne montrent ni le clavier de recherche, ni les écrans de compte.
+> Captures prises dans le harnais de prévisualisation navigateur avec une bibliothèque factice (voir plus bas), pas sur un appareil Android réel. Les captures n'ont pas été refaites pour les versions 2.1.0 à 2.1.2 : elles ne montrent ni le clavier de recherche, ni les écrans de compte.
 
 ---
 
@@ -50,7 +50,7 @@ Le projet est distribué sous **GPL-3.0** (voir [LICENSE](LICENSE) et [NOTICE](N
 ## Le moteur Metrolist intégré
 
 - **InnerTubeX** (`com.github.MetrolistGroup.innertubex:innertubex`), commit `c49be6d7f7e00763bbe2879e0e16c0ef01ab3b2e`, celui qu'utilise Metrolist. C'est la bibliothèque YouTube / YouTube Music de Metrolist (GPL-3.0) : pages Accueil, Charts, recherche, albums, playlists, résolution des flux audio, clients InnerTube et jetons PO.
-- **InnerTube** : `InnerTube(httpClient)` + `YouTubeStreams(innerTube, WebViewTokenProvider)` ; le client HTTP est Ktor avec le moteur OkHttp.
+- **InnerTube** : `InnerTube(httpClient)` + `YouTubeStreams(innerTube, WebViewTokenProvider)` ; le client HTTP est Ktor avec le moteur OkHttp et `ContentNegotiation` (JSON kotlinx). Sans ce dernier, les requêtes connectées d'InnerTubeX (qui utilise un client dérivé sans réinstaller JSON) échouent à la sérialisation de leur corps.
 - **Jetons PO** : `WebViewTokenProvider` d'InnerTubeX exécute BotGuard dans le processus séparé `:potoken` (service déclaré par la bibliothèque et fusionné dans le manifeste de l'application).
 - **Lecture** : Media3 ExoPlayer 1.11.2 (flux directs et HLS) dans `PlaybackService`, un service de premier plan de type `mediaPlayback`. Les flux SABR sont lus par un `DataSource` Media3 dédié (`SabrDataSource`) branché sur `PlayableStream.Sabr.audio(...)`.
 - **Bibliothèque par défaut** : `innerTube.home()` et `innerTube.charts()` ; chaque section qui contient des morceaux devient une playlist. Si les sections ne contiennent que des albums ou des playlists, quelques-unes sont chargées pour remplir la bibliothèque (et « Top Songs » sert de dernier recours). Le résultat est mis en cache dans le WebView et, en mémoire, pendant 10 minutes ; `Settings › Refresh Library` force un rechargement.
@@ -73,7 +73,7 @@ Le projet est distribué sous **GPL-3.0** (voir [LICENSE](LICENSE) et [NOTICE](N
 
 ## Installation
 
-1. Copier [l'APK](dist/iPodClassic-Launcher-2.1.1.apk) sur le téléphone et l'installer (autoriser les sources inconnues).
+1. Copier [l'APK](dist/iPodClassic-Launcher-2.1.2.apk) sur le téléphone et l'installer (autoriser les sources inconnues).
 2. Pour l'utiliser comme écran d'accueil : **Paramètres Android › Applications › Application d'accueil par défaut › iPod**. En cas de perte de connexion, l'écran `Connection` propose `Home Settings` pour ouvrir ce réglage.
 3. Ouvrir l'application : la bibliothèque se charge depuis YouTube Music. Si le réseau est absent, choisir `Use Cached Library` pour retrouver la dernière bibliothèque enregistrée.
 
@@ -103,7 +103,7 @@ Prérequis : **JDK 21**, Android SDK avec la plateforme **Android 37.0** et les 
 ```bash
 ./gradlew assembleRelease
 # → app/build/outputs/apk/release/app-release.apk
-cp app/build/outputs/apk/release/app-release.apk dist/iPodClassic-Launcher-2.1.1.apk
+cp app/build/outputs/apk/release/app-release.apk dist/iPodClassic-Launcher-2.1.2.apk
 ```
 
 Dépendances principales : InnerTubeX (JitPack, commit `c49be6d…`), Ktor client OkHttp 3.6.2, Media3 ExoPlayer + HLS 1.11.2, kotlinx-coroutines. L'interface reste dans `app/src/main/assets` (HTML/CSS/JS ES5 compatible avec les anciens WebView).
@@ -150,9 +150,9 @@ Sans `keystore.properties`, l'APK release du CI est signé avec la clé de débo
 
 ## État de vérification
 
-- **Vérifié** : build debug et release Gradle sans erreur (JDK 21, AGP 9.5.3, Kotlin 2.5.0, compileSdk 37.0) ; manifeste contrôlé avec `aapt2` (`com.ipodclassic.launcher`, `minSdk 24`, `targetSdk 35`, version 2.1.1, `PlaybackService` `mediaPlayback`, `WebViewPoTokenService` en processus `:potoken`, `AccountLoginActivity`, permissions `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`) ; signature v2 et alignement contrôlés avec `apksigner`/`zipalign` ; classes InnerTubeX présentes dans le dex.
-- **Vérifié dans le navigateur (Chromium, harnais mock)** pour la version 2.1.0 : clavier de recherche QWERTY à la roue et au doigt, clavier Android simulé (focus du champ, saisie, Entrée), résultats de recherche et leur défilement, réduction de l'écran et de la roue, défilement jusqu'au bas des listes (Songs, résultats) avec barre, écran `Settings › Account` (Google simulé, jeton, Refresh, Sign Out) et apparition de « Liked Songs » / « My Mix » dans la bibliothèque. Les captures du README datent de la version 2.0.0. La 2.1.1 ne modifie que `AccountLoginActivity` et `IpodEngine` (côté natif) : le harnais navigateur n'est pas concerné.
-- **Non vérifié** : exécution sur un appareil Android réel ou un émulateur (aucun appareil disponible ici), lancement du service de lecture, lecture réelle d'un morceau YouTube Music via InnerTubeX, jeton PO WebView, flux SABR, comportement réseau réel et rendu du WebView Android 7. La connexion Google réelle dans la WebView (`AccountLoginActivity`), le clavier Android natif et la bibliothèque InnerTube connectée (Liked Songs, playlists) n'ont pas pu être testés ici : le harnais simule le compte. Le correctif de connexion 2.1.1 (vérification périodique, bouton `Complete`, cookies fusionnés, délai sur `accountsList`) est vérifié par compilation seulement ; en cas de souci sur téléphone, `adb logcat -s iPodLogin iPodEngine` indique l'étape atteinte. Ces points restent à valider sur téléphone, avec le fallback `Sign in with Token` si Google bloque la WebView.
+- **Vérifié** : build debug et release Gradle sans erreur (JDK 21, AGP 9.5.3, Kotlin 2.5.0, compileSdk 37.0) ; manifeste contrôlé avec `aapt2` (`com.ipodclassic.launcher`, `minSdk 24`, `targetSdk 35`, version 2.1.2, `PlaybackService` `mediaPlayback`, `WebViewPoTokenService` en processus `:potoken`, `AccountLoginActivity`, permissions `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`) ; signature v2 et alignement contrôlés avec `apksigner`/`zipalign` ; classes InnerTubeX présentes dans le dex.
+- **Vérifié dans le navigateur (Chromium, harnais mock)** pour la version 2.1.0 : clavier de recherche QWERTY à la roue et au doigt, clavier Android simulé (focus du champ, saisie, Entrée), résultats de recherche et leur défilement, réduction de l'écran et de la roue, défilement jusqu'au bas des listes (Songs, résultats) avec barre, écran `Settings › Account` (Google simulé, jeton, Refresh, Sign Out) et apparition de « Liked Songs » / « My Mix » dans la bibliothèque. Les captures du README datent de la version 2.0.0. La 2.1.1 ne modifie que `AccountLoginActivity`, l'interface et `IpodEngine` (côté natif) : le harnais navigateur n'est pas concerné.
+- **Non vérifié** : exécution sur un appareil Android réel ou un émulateur (aucun appareil disponible ici), lancement du service de lecture, lecture réelle d'un morceau YouTube Music via InnerTubeX, jeton PO WebView, flux SABR, comportement réseau réel et rendu du WebView Android 7. La connexion Google réelle dans la WebView (`AccountLoginActivity`), le clavier Android natif et la bibliothèque InnerTube connectée (Liked Songs, playlists) n'ont pas pu être testés ici : le harnais simule le compte. Les correctifs de connexion 2.1.1 et 2.1.2 (vérification périodique, bouton `Complete`, cookies fusionnés, délai sur `accountsList`, `ContentNegotiation` JSON installé sur le client Ktor) sont vérifiés par compilation seulement ; en cas de souci sur téléphone, `adb logcat -s iPodLogin iPodEngine` indique l'étape atteinte. Ces points restent à valider sur téléphone, avec le fallback `Sign in with Token` si Google bloque la WebView.
 
 ## Crédits et licence
 

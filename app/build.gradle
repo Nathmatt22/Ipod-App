@@ -14,8 +14,8 @@ android {
         applicationId 'com.ipodclassic.launcher'
         minSdk 24
         targetSdk 35
-        versionCode 5
-        versionName '2.1.1'
+        versionCode 6
+        versionName '2.1.2'
     }
 
     signingConfigs {
@@ -85,6 +85,9 @@ dependencies {
     implementation 'com.github.MetrolistGroup.innertubex:innertubex:c49be6d7f7e00763bbe2879e0e16c0ef01ab3b2e'
     // HTTP engine for InnerTubeX (Ktor client).
     implementation 'io.ktor:ktor-client-okhttp:3.6.2'
+    // JSON bodies for Ktor: signed-in InnerTube calls (account, library, playback) need them.
+    implementation 'io.ktor:ktor-client-content-negotiation:3.6.2'
+    implementation 'io.ktor:ktor-serialization-kotlinx-json:3.6.2'
     // On-device audio playback (ExoPlayer + HLS).
     implementation 'androidx.media3:media3-exoplayer:1.11.2'
     implementation 'androidx.media3:media3-exoplayer-hls:1.11.2'
