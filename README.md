@@ -138,7 +138,7 @@ python3 -m http.server 8000
 
 ## Intégration continue (GitHub Actions)
 
-Le workflow [`.github/workflows/android.yml`](.github/workflows/android.yml) s'exécute à chaque `push` sur `main`, à chaque `pull request` vers `main` et pour chaque tag poussé (`*`). Il :
+Le workflow [`.github/workflows/android.yml`](.github/workflows/android.yml) s'exécute à chaque `push` sur `main`, à chaque `pull request` vers `main` et pour chaque tag poussé. Il :
 
 - construit les APK **release** et **debug** avec JDK 17 et le SDK Android 35 ;
 - publie les deux APK en artefacts du run (`iPodClassic-Launcher-release`, `iPodClassic-Launcher-debug`, conservés 30 jours) ;
