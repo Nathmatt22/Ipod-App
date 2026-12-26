@@ -161,7 +161,7 @@
       var c = config();
       return JSON.stringify({
         hasToken: !!c.token, host: c.host, port: c.port, metrolistInstalled: true, isDefaultLauncher: false,
-        volume: volume, battery: { percent: 78, charging: false }, sdkInt: 33, appVersion: '1.0.0', model: 'Preview Mock'
+        volume: volume, battery: { percent: 78, charging: false }, sdkInt: 33, appVersion: '1.1.0', model: 'Preview Mock'
       });
     },
     saveConfig: function (host, port, token) {

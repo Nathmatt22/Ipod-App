@@ -30,7 +30,7 @@
       volume: { percent: 50, step: 7, max: 15 },
       battery: { percent: 100, charging: false },
       sdkInt: 24,
-      appVersion: '1.0.0',
+      appVersion: '1.1.0',
       model: ''
     },
     hasNative: !!window.IpodNative,

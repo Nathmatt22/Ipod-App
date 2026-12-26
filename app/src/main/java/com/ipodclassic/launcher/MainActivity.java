@@ -103,9 +103,9 @@ public class MainActivity extends Activity {
         });
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(231, 232, 234));
+        root.setBackgroundColor(Color.rgb(42, 44, 47));
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.rgb(231, 232, 234));
+        webView.setBackgroundColor(Color.rgb(42, 44, 47));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
@@ -375,7 +375,7 @@ public class MainActivity extends Activity {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "1.0.0";
+            return "1.1.0";
         }
     }
 

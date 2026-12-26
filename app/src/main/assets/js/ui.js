@@ -5,19 +5,53 @@
   var ui = Ipod.ui = {};
   var $ = Ipod.$, esc = Ipod.esc;
 
-  /* ---------- Stage scaling and brightness ---------- */
+  /* ---------- Full-screen layout and brightness ---------- */
   ui.fitStage = function () {
-    var ipod = $('ipod');
-    if (!ipod) return;
+    var screenEl = $('screen'), lcd = $('lcd'), wheel = $('wheel'), face = $('wheelFace');
+    if (!screenEl || !lcd || !wheel || !face) return;
     var w = window.innerWidth || document.documentElement.clientWidth || 360;
     var h = window.innerHeight || document.documentElement.clientHeight || 640;
-    var padX = w < 520 ? 16 : 44;
-    var padY = h < 720 ? 14 : 30;
-    var s = Math.min((w - padX * 2) / 480, (h - padY * 2) / 800);
-    s = Math.max(0.28, Math.min(s, 1.34));
-    var tr = 'scale(' + s + ')';
-    ipod.style.webkitTransform = tr;
-    ipod.style.transform = tr;
+    var wide = (w > h && w >= 600);
+    var scale, lcdW, lcdH, d, wx, wy;
+    if (!wide) {
+      // Portrait: the LCD fills the top edge, the wheel sits in the rest of the screen.
+      scale = w / 320;
+      lcdW = w;
+      lcdH = 240 * scale;
+      var avail = h - lcdH;
+      d = Math.floor(Math.min(w * 0.88, avail * 0.8));
+      if (d < 90) d = Math.max(70, Math.floor(Math.min(w * 0.88, avail * 0.92)));
+      wx = Math.round((w - d) / 2);
+      wy = Math.round(lcdH + (avail - d) / 2);
+      screenEl.style.left = '0px';
+      screenEl.style.top = '0px';
+      screenEl.style.width = w + 'px';
+      screenEl.style.height = Math.ceil(lcdH) + 'px';
+    } else {
+      // Wide window (desktop preview): LCD on the left, wheel on the right.
+      var pad = Math.max(12, Math.round(h * 0.04));
+      d = Math.floor(Math.min(h - pad * 2, w * 0.45));
+      var areaW = w - d - pad * 3;
+      scale = Math.min(areaW / 320, (h - pad * 2) / 240);
+      lcdW = 320 * scale;
+      lcdH = 240 * scale;
+      wx = w - pad - d;
+      wy = Math.round((h - d) / 2);
+      screenEl.style.left = Math.round(pad + Math.max(0, (areaW - lcdW) / 2)) + 'px';
+      screenEl.style.top = Math.round((h - lcdH) / 2) + 'px';
+      screenEl.style.width = Math.floor(lcdW) + 'px';
+      screenEl.style.height = Math.floor(lcdH) + 'px';
+    }
+    var tr = 'scale(' + scale + ')';
+    lcd.style.webkitTransform = tr;
+    lcd.style.transform = tr;
+    wheel.style.left = wx + 'px';
+    wheel.style.top = wy + 'px';
+    wheel.style.width = d + 'px';
+    wheel.style.height = d + 'px';
+    var ftr = 'scale(' + (d / 292) + ')';
+    face.style.webkitTransform = ftr;
+    face.style.transform = ftr;
   };
   ui.applyBrightness = function () {
     var dim = $('dim');

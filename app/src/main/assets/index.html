@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
-<meta name="theme-color" content="#E7E8EA">
+<meta name="theme-color" content="#2A2C2F">
 <link rel="icon" href="data:,">
 <title>iPod</title>
 <link rel="stylesheet" href="css/base.css">
@@ -18,30 +18,29 @@
     <div class="body-noise"></div>
     <div class="body-sheen"></div>
 
-    <div class="screen-bezel">
-      <div class="screen">
-        <div class="lcd" id="lcd">
-          <div id="pageHost"></div>
-          <div id="modalHost"></div>
-          <div id="dim" class="brightness-dim"></div>
-        </div>
+    <div id="screen" class="screen">
+      <div class="lcd" id="lcd">
+        <div id="pageHost"></div>
+        <div id="modalHost"></div>
+        <div id="dim" class="brightness-dim"></div>
       </div>
-      <div class="bezel-gloss"></div>
     </div>
 
     <div id="wheel" class="wheel" role="application" aria-label="Click Wheel">
-      <div class="wheel-ring"></div>
-      <div class="wheel-label wheel-menu">MENU</div>
-      <div class="wheel-label wheel-prev" aria-hidden="true">
-        <svg viewBox="0 0 40 26" width="38" height="25"><path d="M1 5h3.4v16H1zM19 5v16L6.2 13zM38.6 5v16L25.8 13z"/></svg>
+      <div id="wheelFace" class="wheel-face">
+        <div class="wheel-ring"></div>
+        <div class="wheel-label wheel-menu">MENU</div>
+        <div class="wheel-label wheel-prev" aria-hidden="true">
+          <svg viewBox="0 0 40 26" width="38" height="25"><path d="M1 5h3.4v16H1zM19 5v16L6.2 13zM38.6 5v16L25.8 13z"/></svg>
+        </div>
+        <div class="wheel-label wheel-next" aria-hidden="true">
+          <svg viewBox="0 0 40 26" width="38" height="25"><path d="M1.4 5v16L14.2 13zM21 5v16L33.8 13zM35.6 5H39v16h-3.4z"/></svg>
+        </div>
+        <div class="wheel-label wheel-play" aria-hidden="true">
+          <svg viewBox="0 0 44 26" width="43" height="25"><path d="M2 4l14.5 9L2 22zM22 4h4.4v18H22zM30 4h4.4v18H30z"/></svg>
+        </div>
+        <div class="wheel-center" aria-hidden="true"></div>
       </div>
-      <div class="wheel-label wheel-next" aria-hidden="true">
-        <svg viewBox="0 0 40 26" width="38" height="25"><path d="M1.4 5v16L14.2 13zM21 5v16L33.8 13zM35.6 5H39v16h-3.4z"/></svg>
-      </div>
-      <div class="wheel-label wheel-play" aria-hidden="true">
-        <svg viewBox="0 0 44 26" width="43" height="25"><path d="M2 4l14.5 9L2 22zM22 4h4.4v18H22zM30 4h4.4v18H30z"/></svg>
-      </div>
-      <div class="wheel-center" aria-hidden="true"></div>
     </div>
   </div>
 </div>

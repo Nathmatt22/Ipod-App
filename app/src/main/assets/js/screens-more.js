@@ -196,7 +196,7 @@
         '<div class="about-row">Albums<span>' + lib.albums.length + '</span></div>' +
         '<div class="about-row">Metrolist<span class="' + (st.connected ? 'good' : '') + '">' + (st.connected ? 'Connected' : 'Not Connected') + '</span></div>' +
         '<div class="about-row">Server<span>' + esc((st.native.host || '127.0.0.1') + ':' + (st.native.port || 8765)) + '</span></div>' +
-        '<div class="about-row">Version<span>1.0.0</span></div>';
+        '<div class="about-row">Version<span>' + esc(st.native.appVersion || '1.1.0') + '</span></div>';
     } else if (page === 1) {
       var savedAt = lib.loadedAt ? new Date(lib.loadedAt) : null;
       var when = savedAt ? (savedAt.toLocaleDateString() + ' ' + savedAt.toLocaleTimeString().replace(/:\d\d$/, '')) : 'Never';

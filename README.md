@@ -2,9 +2,9 @@
 
 [![Android CI](https://github.com/Nathmatt22/Ipod-App/actions/workflows/android.yml/badge.svg)](https://github.com/Nathmatt22/Ipod-App/actions/workflows/android.yml)
 
-Un lanceur Android (application d'accueil) qui reproduit l'iPod Classic 6G : écran 320×240 en haut, Click Wheel tactile en bas, menus et polices fidèles, retour haptique sur la roue, et liaison à **[Metrolist](https://github.com/MetrolistGroup/Metrolist)** via son API locale officielle — sans jamais afficher l'interface de Metrolist.
+Un lanceur Android (application d'accueil) **plein écran** qui reproduit l'iPod Classic 6G : l'écran 320×240 (4:3) occupe toute la largeur en haut du téléphone et la Click Wheel tactile le reste de l'écran, sans coque factice ni marge autour. Menus et polices fidèles, retour haptique sur la roue, et liaison à **[Metrolist](https://github.com/MetrolistGroup/Metrolist)** via son API locale officielle — sans jamais afficher l'interface de Metrolist.
 
-**APK prêt à installer : [dist/iPodClassic-Launcher-1.0.0.apk](dist/iPodClassic-Launcher-1.0.0.apk)** (~644 Ko, `minSdk 23` / Android 6.0+, `targetSdk 35`).
+**APK prêt à installer : [dist/iPodClassic-Launcher-1.1.0.apk](dist/iPodClassic-Launcher-1.1.0.apk)** (~629 Ko, `minSdk 23` / Android 6.0+, `targetSdk 35`).
 
 | Accueil | Musique | Now Playing |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Un lanceur Android (application d'accueil) qui reproduit l'iPod Classic 6G : éc
 
 ## Fonctionnalités
 
-- **Châssis et Click Wheel fidèles** : coque anthracite 480×800 (mise à l'échelle selon l'écran), écran encastré avec dalle noire, roue tactile 292 px, bouton central, labels MENU / ⏮ / ⏭ / ⏯. La roue réagit au doigt (Android) et à la souris (aperçu).
+- **Plein écran, sans coque factice** : la coque anthracite et son grain remplissent toute la dalle. L'écran 4:3 est collé en haut sur toute la largeur (sous la barre de statut) et la Click Wheel est agrandie et centrée dans l'espace restant (88 % de la largeur au plus). En fenêtre large (aperçu ordinateur), l'écran passe à gauche et la roue à droite. Labels MENU / ⏮ / ⏭ / ⏯ et bouton central sont mis à l'échelle avec la roue. La roue réagit au doigt (Android) et à la souris (aperçu).
 - **Navigation iPod** : rotation = pas de 15° avec hystérésis, centre = sélection, MENU = retour, appui long sur MENU = retour à l'accueil, ⏯ = lecture/pause, ⏭/⏮ = piste suivante/précédente. Transitions de pages animées (glissement).
 - **Retour haptique** sur chaque cran de roue et action (tick / select / appui long / erreur), activable dans `Settings › Wheel Haptics`. Un **clicker piézo synthétique** (Web Audio) accompagne les clics, activable via `Settings › Clicker`.
 - **Barre d'état** : titre du menu, icône lecture/pause, batterie réelle (verte, orange sous 20 %, éclair en charge).
@@ -71,7 +71,7 @@ Les requêtes partent du code Java natif vers `http://127.0.0.1:8765` avec l'en-
 
 ## Installation
 
-1. Copier [l'APK](dist/iPodClassic-Launcher-1.0.0.apk) sur le téléphone et l'installer (autoriser les sources inconnues).
+1. Copier [l'APK](dist/iPodClassic-Launcher-1.1.0.apk) sur le téléphone et l'installer (autoriser les sources inconnues).
 2. Pour l'utiliser comme écran d'accueil : **Paramètres Android › Applications › Application d'accueil par défaut › iPod**. `Settings › Connection › Home Settings` ouvre directement ce réglage.
 3. Au premier lancement, l'écran **Metrolist** s'affiche : configurez d'abord Metrolist (ci-dessous), puis `Paste` → `Connect`.
 
@@ -109,7 +109,7 @@ Prérequis : JDK 17 et Android SDK avec la plateforme 35 et les build-tools 35.0
 
 ```bash
 ./gradlew assembleRelease
-# → app/build/outputs/apk/release/iPodClassic-Launcher-1.0.0-release.apk
+# → app/build/outputs/apk/release/iPodClassic-Launcher-1.1.0-release.apk
 ```
 
 Le projet n'utilise qu'Android SDK + Java (aucune dépendance AndroidX) ; l'interface est dans `app/src/main/assets`.
@@ -118,8 +118,8 @@ Le projet n'utilise qu'Android SDK + Java (aucune dépendance AndroidX) ; l'inte
 
 ```
 app/src/main/java/com/ipodclassic/launcher/MainActivity.java   Activité, WebView, bridge natif (HTTP local, haptique, volume, batterie, presse-papiers…)
-app/src/main/assets/index.html                                 Châssis, écran, roue, inclusions
-app/src/main/assets/css/                                       base (coque/roue), ui (listes), features (Now Playing/Cover Flow/Search), setup
+app/src/main/assets/index.html                                 Écran plein cadre, roue, inclusions
+app/src/main/assets/css/                                       base (fond plein écran, écran, roue), ui (listes), features (Now Playing/Cover Flow/Search), setup
 app/src/main/assets/js/                                        core, api (Remote API + cache + lecture), wheel, ui, player, screens, screens-more, screens-setup, app
 app/src/main/res/                                              icônes, thème, libellé « iPod »
 preview/                                                       Harnais navigateur (mock du bridge et de l'API, jamais embarqué dans l'APK)
@@ -149,7 +149,7 @@ Sans `keystore.properties`, l'APK release du CI est signé avec la clé de débo
 ## État de vérification
 
 - **Vérifié** : build release Gradle sans erreur ; manifeste contrôlé avec `aapt2` (package `com.ipodclassic.launcher`, `minSdk 23`, `targetSdk 35`, `HOME` + `LAUNCHER`, permissions `INTERNET`, `ACCESS_NETWORK_STATE`, `VIBRATE`, `allowBackup=false`) ; signature et alignement contrôlés avec `apksigner`/`zipalign`.
-- **Vérifié dans le navigateur (Chromium)** avec le harnais mock : navigation complète, roue à la souris (sens horaire/anti-horaire, seuils, centre, MENU, appui long), journal d'haptique, lecture optimiste + polling, Now Playing (3 bandeaux, volume, note), Cover Flow + carte, recherche locale/distante, réglages, extras, premier lancement, token invalide (401), mode hors ligne, cache.
+- **Vérifié dans le navigateur (Chromium)** avec le harnais mock : mise en page plein écran en portrait 390×844 et en fenêtre large 1200×800, navigation complète, roue à la souris (sens horaire/anti-horaire, seuils, centre, MENU, appui long), journal d'haptique, lecture optimiste + polling, Now Playing (3 bandeaux, volume, note), Cover Flow + carte, recherche locale/distante, réglages, extras, premier lancement, token invalide (401), mode hors ligne, cache.
 - **Non vérifié** : installation et exécution sur un appareil Android réel ou un émulateur (aucun appareil disponible ici), rendu du WebView Android 6, vibration et clic sonore physiques, comportement réel de Metrolist 14.2 et de ses pochettes/réponses réseau. Ces points restent à valider sur téléphone.
 
 ## Crédits et licence
