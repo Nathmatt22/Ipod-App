@@ -10,11 +10,11 @@
   /* ================= EXTRAS ================= */
   S.buildExtras = function (view) {
     var rows = [
-      { label: 'Alarms', onSelect: function () { nav('notAvailable', { title: 'Alarms', note: 'Alarms are not included in the iPod Classic launcher. Use your phone Clock app for alarms.' }); } },
-      { label: 'Calendars', onSelect: function () { nav('notAvailable', { title: 'Calendars', note: 'Calendars are not included in the iPod Classic launcher.' }); } },
+      { label: 'Alarms', onSelect: function () { nav('alarms'); } },
+      { label: 'Calendars', onSelect: function () { nav('calendar'); } },
       { label: 'Clocks', onSelect: function () { nav('clocks'); } },
-      { label: 'Contacts', onSelect: function () { nav('notAvailable', { title: 'Contacts', note: 'Contacts are not included in the iPod Classic launcher.' }); } },
-      { label: 'Games', onSelect: function () { nav('notAvailable', { title: 'Games', note: 'Games are not included. The Click Wheel is reserved for music.' }); } },
+      { label: 'Contacts', onSelect: function () { nav('contacts'); } },
+      { label: 'Apps', onSelect: function () { nav('apps'); } },
       { label: 'Notes', onSelect: function () { nav('notes'); } },
       { label: 'Stopwatch', onSelect: function () { nav('stopwatch'); } }
     ];
@@ -23,6 +23,181 @@
 
   S.buildNotAvailable = function (view) {
     return S.emptyPage(view, view.params.title || 'Extras', 'Not Available', view.params.note || 'This extra is not available.');
+  };
+
+  /* ================= APPS / ALARMS / CALENDAR / CONTACTS ================= */
+  function openClockApp() {
+    var r = api.openAlarmClock();
+    if (r !== 'opened') ui.alert('Alarms', 'Could not open the Clock app on this device.', 'OK');
+  }
+  function openCalendarApp(timeMillis) {
+    var r = api.openCalendar(timeMillis || 0);
+    if (r !== 'opened') ui.alert('Calendars', 'Could not open the Calendar app on this device.', 'OK');
+  }
+  function openContactsApp() {
+    var r = api.openContactsApp();
+    if (r !== 'opened') ui.alert('Contacts', 'Could not open the Contacts app on this device.', 'OK');
+  }
+
+  // List page with a two-line info strip: head + small note above the rows.
+  function infoListPage(view, title, head, small, rows) {
+    view._rows = rows;
+    view._rowSelector = '.list-rows .row';
+    view.cursor = Ipod.clamp(view.cursor || 0, 0, Math.max(0, rows.length - 1));
+    var ellipsis = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    var strip = '<div class="info-strip" style="height:34px;padding-bottom:3px"><b style="display:block;' + ellipsis + '">' + esc(head) + '</b>' +
+      (small ? '<span class="info-small" style="' + ellipsis + '">' + esc(small) + '</span>' : '') + '</div>';
+    return {
+      html: ui.statusbarHtml(title) + strip +
+        '<div class="list-viewport" style="top:54px"><div class="list-rows" data-rows="1" id="listRows">' +
+        ui.rowsHtml(rows, view.cursor) + '</div>' + ui.scrollbarHtml() + '</div>',
+      cls: 'list-page has-info', interactive: true
+    };
+  }
+
+  S.buildApps = function (view) {
+    var apps = api.listApps();
+    if (!apps || !apps.length) {
+      view._rows = []; view._rowSelector = null;
+      return S.emptyPage(view, 'Apps', 'No Apps Found', 'No installed apps are available on this device, or the app list cannot be read.');
+    }
+    var rows = [];
+    for (var i = 0; i < apps.length; i++) {
+      (function (app) {
+        var label = app.label || app.package;
+        rows.push({
+          label: label,
+          appPackage: app.package,
+          onSelect: function () {
+            var r = api.launchApp(app.package);
+            if (r !== 'opened') ui.alert('Apps', 'Could not open ' + label + '.', 'OK');
+          }
+        });
+      })(apps[i]);
+    }
+    view._rows = rows;
+    view._rowSelector = '.list-rows .row';
+    view.cursor = Ipod.clamp(view.cursor || 0, 0, rows.length - 1);
+    var left = '<div class="list-viewport"><div class="list-rows" data-rows="1" id="listRows">' +
+      ui.rowsHtml(view._rows, view.cursor) + '</div>' + ui.scrollbarHtml() + '</div>';
+    return {
+      html: ui.splitPageHtml({ title: 'Apps', leftHtml: left }),
+      cls: 'list-page split apps-page', interactive: true
+    };
+  };
+
+  // Right pane: icon of the selected app (size contain, no slideshow).
+  S.updateAppsPane = function (view) {
+    if (!view || view.name !== 'apps' || !view._rows || !view._rows.length) return;
+    var row = view._rows[Ipod.clamp(view.cursor || 0, 0, view._rows.length - 1)];
+    if (!row || !row.appPackage) return;
+    var paneEl = view._el ? view._el.querySelector('.pane-art') : null;
+    if (!paneEl) return;
+    if (view._panePkg === row.appPackage && view._paneEl === paneEl) return;
+    view._panePkg = row.appPackage;
+    view._paneEl = paneEl;
+    ui.paneSetArt(api.appIcon(row.appPackage) || '', '', false, paneEl);
+  };
+
+  S.buildAlarms = function (view) {
+    api.refreshNativeState();
+    var next = (st.native && st.native.nextAlarm) || '';
+    var rows = [{ label: 'Open Clock', onSelect: openClockApp }];
+    return infoListPage(view, 'Alarms', 'Alarms',
+      next ? ('Next alarm: ' + next) : 'No scheduled alarm was found on this device.', rows);
+  };
+
+  var CAL_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var CAL_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function calPad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function eventWhen(ev) {
+    var d = new Date(Number(ev.begin) || 0);
+    var day = CAL_DAYS[d.getDay()] + ', ' + CAL_MONTHS[d.getMonth()] + ' ' + d.getDate();
+    if (ev.allDay) return day + ' · All day';
+    var e = new Date(Number(ev.end) || 0);
+    var sameDay = e.getFullYear() === d.getFullYear() && e.getMonth() === d.getMonth() && e.getDate() === d.getDate();
+    var end = sameDay ? (calPad2(e.getHours()) + ':' + calPad2(e.getMinutes())) : (CAL_MONTHS[e.getMonth()] + ' ' + e.getDate());
+    return day + ' · ' + calPad2(d.getHours()) + ':' + calPad2(d.getMinutes()) + '–' + end;
+  }
+
+  S.buildCalendar = function (view) {
+    if (!view._cal) view._cal = api.calendarEvents();
+    var cal = view._cal || { status: 'error', events: [] };
+    if (cal.status === 'permission') {
+      view._rows = []; view._rowSelector = null;
+      return { html: ui.statusbarHtml('Calendars') + ui.loadingHtml('Waiting for calendar access…'), cls: 'list-page', interactive: false };
+    }
+    var rows = [];
+    var head = 'Calendars', small = '';
+    if (cal.status === 'ok') {
+      var events = cal.events || [];
+      if (!events.length) {
+        head = 'No upcoming events';
+        small = 'Nothing in the next 30 days.';
+      } else {
+        head = events.length + ' upcoming event' + (events.length === 1 ? '' : 's');
+        small = 'Next 30 days';
+        for (var i = 0; i < events.length; i++) {
+          (function (ev) {
+            rows.push({
+              type: 'event',
+              label: ev.title || '(No title)',
+              sub: eventWhen(ev) + (ev.calendar ? ' · ' + ev.calendar : ''),
+              onSelect: function () { openCalendarApp(ev.begin); }
+            });
+          })(events[i]);
+        }
+      }
+    } else if (cal.status === 'denied') {
+      head = 'Calendar access denied';
+      small = 'Allow calendar access in Android settings to see events here.';
+    } else {
+      head = 'Calendar data unavailable';
+      small = 'The calendar could not be read on this device.';
+    }
+    rows.push({ label: 'Open Calendar', onSelect: function () { openCalendarApp(0); } });
+    return infoListPage(view, 'Calendars', head, small, rows);
+  };
+
+  S.buildContacts = function (view) {
+    if (!view._contacts) view._contacts = api.listContacts();
+    var data = view._contacts || { status: 'error', contacts: [] };
+    if (data.status === 'permission') {
+      view._rows = []; view._rowSelector = null;
+      return { html: ui.statusbarHtml('Contacts') + ui.loadingHtml('Waiting for contacts access…'), cls: 'list-page', interactive: false };
+    }
+    var rows = [];
+    var head = 'Contacts', small = '';
+    if (data.status === 'ok') {
+      var list = data.contacts || [];
+      if (!list.length) {
+        head = 'No contacts found';
+        small = 'This device has no contacts with a phone number.';
+      } else {
+        head = list.length + ' contact' + (list.length === 1 ? '' : 's');
+        small = 'Select a contact to open the dialer.';
+        for (var i = 0; i < list.length; i++) {
+          (function (c) {
+            rows.push({
+              type: 'event',
+              label: c.name, sub: c.number,
+              onSelect: function () {
+                var r = api.dial(c.number);
+                if (r !== 'opened') ui.alert('Contacts', 'Could not open the dialer on this device.', 'OK');
+              }
+            });
+          })(list[i]);
+        }
+      }
+    } else if (data.status === 'denied') {
+      head = 'Contacts access denied';
+      small = 'Allow contacts access in Android settings to see contacts here.';
+    } else {
+      head = 'Contacts unavailable';
+      small = 'Contacts could not be read on this device.';
+    }
+    rows.push({ label: 'Open Contacts', onSelect: function () { openContactsApp(); } });
+    return infoListPage(view, 'Contacts', head, small, rows);
   };
 
   S.buildClocks = function (view) {

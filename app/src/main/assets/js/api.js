@@ -108,6 +108,82 @@
     if (b && typeof b.openGoogleSignIn === 'function') { try { return String(b.openGoogleSignIn() || 'none'); } catch (e) {} }
     return 'none';
   };
+  api.listApps = function () {
+    var b = nativeBridge();
+    if (!b || typeof b.listApps !== 'function') return null;
+    try {
+      var list = JSON.parse(b.listApps());
+      return Array.isArray(list) ? list : null;
+    } catch (e) { return null; }
+  };
+  api.appIcon = function (pkg) {
+    var b = nativeBridge();
+    if (!b || typeof b.getAppIcon !== 'function') return '';
+    try { return String(b.getAppIcon(pkg) || ''); } catch (e) { return ''; }
+  };
+  api.launchApp = function (pkg) {
+    var b = nativeBridge();
+    if (!b || typeof b.launchApp !== 'function') return 'none';
+    try { return String(b.launchApp(pkg) || 'none'); } catch (e) { return 'none'; }
+  };
+  api.openAlarmClock = function () {
+    var b = nativeBridge();
+    if (b && typeof b.openAlarmClock === 'function') { try { return String(b.openAlarmClock() || 'none'); } catch (e) {} }
+    return 'none';
+  };
+  api.calendarEvents = function () {
+    var b = nativeBridge();
+    if (b && typeof b.calendarEvents === 'function') {
+      try {
+        var data = JSON.parse(b.calendarEvents());
+        if (data && (data.status === 'ok' || data.status === 'error' || data.status === 'permission')) {
+          return { status: data.status, events: Array.isArray(data.events) ? data.events : [] };
+        }
+      } catch (e) {}
+    }
+    return { status: 'error', events: [] };
+  };
+  api.openCalendar = function (timeMillis) {
+    var b = nativeBridge();
+    if (b && typeof b.openCalendar === 'function') {
+      try { return String(b.openCalendar(String(timeMillis || 0)) || 'none'); } catch (e) {}
+    }
+    return 'none';
+  };
+  api.listContacts = function () {
+    var b = nativeBridge();
+    if (b && typeof b.listContacts === 'function') {
+      try {
+        var data = JSON.parse(b.listContacts());
+        if (data && (data.status === 'ok' || data.status === 'error' || data.status === 'permission')) {
+          return { status: data.status, contacts: Array.isArray(data.contacts) ? data.contacts : [] };
+        }
+      } catch (e) {}
+    }
+    return { status: 'error', contacts: [] };
+  };
+  api.dial = function (number) {
+    var b = nativeBridge();
+    if (b && typeof b.dial === 'function') { try { return String(b.dial(String(number || '')) || 'none'); } catch (e) {} }
+    return 'none';
+  };
+  api.openContactsApp = function () {
+    var b = nativeBridge();
+    if (b && typeof b.openContactsApp === 'function') { try { return String(b.openContactsApp() || 'none'); } catch (e) {} }
+    return 'none';
+  };
+  api.onNativePermission = function (kind, granted) {
+    if (kind !== 'calendar' && kind !== 'contacts') return;
+    var app = Ipod.app, v = app && app.currentView ? app.currentView() : null;
+    if (!v) return;
+    if (kind === 'calendar' && v.name === 'calendar') {
+      v._cal = granted ? null : { status: 'denied', events: [] };
+      if (!st.modal) app.rerenderCurrent('none');
+    } else if (kind === 'contacts' && v.name === 'contacts') {
+      v._contacts = granted ? null : { status: 'denied', contacts: [] };
+      if (!st.modal) app.rerenderCurrent('none');
+    }
+  };
 
   /* ---------- Connection ---------- */
   function friendlyConnectError(err) {

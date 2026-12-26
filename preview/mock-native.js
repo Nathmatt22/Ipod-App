@@ -64,6 +64,54 @@
     if (!localStorage.getItem('mock.config') && localStorage.getItem('mock.noToken') === '1') c.token = '';
     return c;
   }
+  var APPS = [
+    { package: 'com.spotify.music', label: 'Spotify', color: '#1db954' },
+    { package: 'com.google.android.apps.youtube.music', label: 'YouTube Music', color: '#ff0033' },
+    { package: 'com.android.chrome', label: 'Chrome', color: '#4285f4' },
+    { package: 'com.google.android.apps.maps', label: 'Maps', color: '#34a853' },
+    { package: 'com.google.android.gm', label: 'Gmail', color: '#ea4335' },
+    { package: 'com.google.android.apps.photos', label: 'Photos', color: '#f06292' },
+    { package: 'com.google.android.apps.docs', label: 'Files', color: '#ffb300' },
+    { package: 'com.android.camera2', label: 'Camera', color: '#5f6368' },
+    { package: 'com.android.calculator2', label: 'Calculator', color: '#3f51b5' },
+    { package: 'com.android.deskclock', label: 'Clock', color: '#607d8b' },
+    { package: 'com.android.calendar', label: 'Calendar', color: '#039be5' },
+    { package: 'com.android.contacts', label: 'Contacts', color: '#00897b' },
+    { package: 'com.google.android.dialer', label: 'Phone', color: '#43a047' },
+    { package: 'com.android.notes', label: 'Notes', color: '#fbc02d' },
+    { package: 'com.miui.weather2', label: 'Weather', color: '#03a9f4' },
+    { package: 'org.telegram.messenger', label: 'Telegram', color: '#229ed9' },
+    { package: 'com.whatsapp', label: 'WhatsApp', color: '#25d366' }
+  ];
+  var CONTACTS = [
+    { name: 'Alex Martin', number: '+33 6 12 34 56 78' },
+    { name: 'Camille Dubois', number: '+33 6 98 76 54 32' },
+    { name: 'Jordan Lee', number: '+1 555 010 2030' },
+    { name: 'Mum', number: '+33 6 11 22 33 44' },
+    { name: 'Sam Taylor', number: '+44 7700 900123' }
+  ];
+  function mockIcon(label, color) {
+    var letter = String(label || '?').charAt(0).toUpperCase();
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">' +
+      '<rect x="8" y="8" width="112" height="112" rx="26" fill="' + color + '"/>' +
+      '<text x="64" y="84" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="58" font-weight="700" fill="#ffffff">' + letter + '</text></svg>';
+    return 'data:image/svg+xml;base64,' + btoa(svg);
+  }
+  function mockDay(daysFromNow, hours, minutes) {
+    var d = new Date();
+    d.setDate(d.getDate() + daysFromNow);
+    d.setHours(hours, minutes || 0, 0, 0);
+    return d.getTime();
+  }
+  function mockCalendarEvents() {
+    return [
+      { title: 'Design Review', begin: mockDay(0, 16, 0), end: mockDay(0, 17, 0), allDay: false, location: 'Room 4', calendar: 'Work' },
+      { title: 'Team Standup', begin: mockDay(1, 9, 0), end: mockDay(1, 9, 30), allDay: false, location: '', calendar: 'Work' },
+      { title: 'Dentist', begin: mockDay(1, 14, 30), end: mockDay(1, 15, 15), allDay: false, location: 'Dental Clinic', calendar: 'Personal' },
+      { title: 'Weekend Trip', begin: mockDay(3, 0, 0), end: mockDay(5, 0, 0), allDay: true, location: '', calendar: 'Family' },
+      { title: 'Birthday Party', begin: mockDay(6, 19, 0), end: mockDay(6, 23, 0), allDay: false, location: '', calendar: 'Family' }
+    ];
+  }
   var play = { queue: [], index: -1, isPlaying: false, position: 0, startedAt: 0, queueTitle: '' };
   var volume = { percent: 55, step: 8, max: 15 };
   function curPos() {
@@ -189,7 +237,8 @@
       var c = config();
       return JSON.stringify({
         hasToken: !!c.token, host: c.host, port: c.port, metrolistInstalled: true, isDefaultLauncher: false,
-        volume: volume, battery: { percent: 78, charging: false }, sdkInt: 33, appVersion: '2.1.2', model: 'Preview Mock'
+        volume: volume, battery: { percent: 78, charging: false }, sdkInt: 33, appVersion: '2.2.0', model: 'Preview Mock',
+        nextAlarm: localStorage.getItem('mock.noAlarm') === '1' ? '' : '7:30 AM'
       });
     },
     saveConfig: function (host, port, token) {
@@ -220,7 +269,36 @@
       setTimeout(function () { if (window.iPodApp && window.iPodApp.onAccountChanged) window.iPodApp.onAccountChanged(); }, 120);
       return 'opened';
     },
-    refreshState: function () { return bridge.getState(); }
+    refreshState: function () { return bridge.getState(); },
+    listApps: function () {
+      return JSON.stringify(APPS.map(function (a) { return { package: a.package, label: a.label }; }));
+    },
+    getAppIcon: function (pkg) {
+      for (var i = 0; i < APPS.length; i++) if (APPS[i].package === pkg) return mockIcon(APPS[i].label, APPS[i].color);
+      return '';
+    },
+    launchApp: function (pkg) {
+      for (var i = 0; i < APPS.length; i++) if (APPS[i].package === pkg) { window.__lastLaunchedApp = pkg; return 'opened'; }
+      return 'none';
+    },
+    openAlarmClock: function () { window.__alarmClockOpened = (window.__alarmClockOpened || 0) + 1; return 'opened'; },
+    calendarEvents: function () {
+      if (localStorage.getItem('mock.calendarDenied') === '1') {
+        setTimeout(function () { if (window.iPodApp && window.iPodApp.onNativePermission) window.iPodApp.onNativePermission('calendar', false); }, 180);
+        return JSON.stringify({ status: 'permission', events: [] });
+      }
+      return JSON.stringify({ status: 'ok', events: mockCalendarEvents() });
+    },
+    openCalendar: function (timeMillis) { window.__lastOpenedCalendar = Number(timeMillis) || 0; return 'opened'; },
+    listContacts: function () {
+      if (localStorage.getItem('mock.contactsDenied') === '1') {
+        setTimeout(function () { if (window.iPodApp && window.iPodApp.onNativePermission) window.iPodApp.onNativePermission('contacts', false); }, 180);
+        return JSON.stringify({ status: 'permission', contacts: [] });
+      }
+      return JSON.stringify({ status: 'ok', contacts: CONTACTS });
+    },
+    dial: function (number) { window.__lastDialed = String(number || ''); return 'opened'; },
+    openContactsApp: function () { window.__contactsAppOpened = (window.__contactsAppOpened || 0) + 1; return 'opened'; }
   };
   window.IpodNative = bridge;
 })();

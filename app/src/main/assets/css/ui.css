@@ -104,6 +104,15 @@
 .row.song-row .song-sub{height:15px;line-height:15px;font-size:12px;font-weight:400;color:#7c7e82;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row.song-row.selected{border-bottom-color:rgba(0,40,90,.32)}
 .row.song-row.selected .song-sub{color:rgba(255,255,255,.86)}
+.row.song-row.event-row{padding-right:8px;border-bottom:1px solid #e6e7e8}
+.row.song-row.event-row.selected{border-bottom-color:rgba(0,40,90,.32)}
+
+/* Apps screen: light pane that shows the icon of the selected app */
+.list-page.apps-page .pane-art{background:linear-gradient(180deg,#f7f8fa 0%,#eef1f5 52%,#d9e0e8 100%)}
+.list-page.apps-page .pane-art-layer{left:0;top:0;width:100%;height:100%;background-size:contain;background-repeat:no-repeat;background-position:50% 50%;-webkit-animation:none;animation:none;-webkit-transform:none;transform:none}
+.list-page.apps-page .pane-fallback{background:linear-gradient(180deg,#f7f8fa 0%,#eef1f5 52%,#d9e0e8 100%)}
+.list-page.apps-page .pane-fallback svg{fill:#a9b1bb;opacity:.55}
+.list-page.apps-page .pane-vignette{box-shadow:inset 0 0 20px rgba(0,0,0,.10)}
 .row .play-mark{display:none;position:absolute;right:8px;top:50%;width:12px;height:12px;margin-top:-6px}
 .row .play-mark svg{width:12px;height:12px;fill:#1787d4}
 .row.playing .play-mark{display:block}

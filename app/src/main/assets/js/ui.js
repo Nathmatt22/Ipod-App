@@ -154,6 +154,13 @@
         '<span class="play-mark">' + playMarkSvg + '</span></div>';
       return html;
     }
+    if (item.type === 'event') {
+      cls += ' song-row event-row' + (item.disabled ? ' disabled' : '');
+      html = '<div class="' + cls + '" data-index="' + index + '">' +
+        '<div class="song-title">' + esc(item.label) + '</div>' +
+        '<div class="song-sub">' + esc(item.sub || '') + '</div></div>';
+      return html;
+    }
     if (item.type === 'album') {
       cls += ' cover-row' + (item.playing ? ' playing' : '');
       var src = item.artSrc || art.fallbackFor(item.seed || item.label);

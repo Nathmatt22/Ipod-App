@@ -37,6 +37,10 @@
       case 'podcasts': return S.buildPodcasts(view);
       case 'extras': return S.buildExtras(view);
       case 'notAvailable': return S.buildNotAvailable(view);
+      case 'apps': return S.buildApps(view);
+      case 'alarms': return S.buildAlarms(view);
+      case 'calendar': return S.buildCalendar(view);
+      case 'contacts': return S.buildContacts(view);
       case 'clocks': return S.buildClocks(view);
       case 'stopwatch': return S.buildStopwatch(view);
       case 'notes': return S.buildNotes(view);
@@ -210,6 +214,8 @@
       updateStopwatchDom();
     } else if (view.name === 'settingsBrightness') {
       S.updateSliderDom();
+    } else if (view.name === 'apps') {
+      S.updateAppsPane(view);
     } else if (view._built && view._built.cls === 'list-page split') {
       startPane(view);
     }
@@ -423,6 +429,7 @@
       if (nc < 0 || nc >= view._rows.length) { api.haptic('tick'); Ipod.clicker.play('tick'); return; }
       view.cursor = nc;
       updateListSelection(view);
+      if (view.name === 'apps') S.updateAppsPane(view);
       api.haptic('tick'); Ipod.clicker.play('tick');
       return;
     }
@@ -1002,7 +1009,8 @@
       });
     },
     onPause: function () {},
-    onAccountChanged: function () { api.handleAccountChanged(); }
+    onAccountChanged: function () { api.handleAccountChanged(); },
+    onNativePermission: function (kind, granted) { api.onNativePermission(kind, granted); }
   };
   window.__iPodNativeReady = function () {
     if (Ipod.app && Ipod.app.onNativeReady) Ipod.app.onNativeReady();

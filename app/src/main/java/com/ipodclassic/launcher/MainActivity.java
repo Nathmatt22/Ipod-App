@@ -1,17 +1,24 @@
 package com.ipodclassic.launcher;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.BatteryManager;
@@ -21,7 +28,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.AlarmClock;
+import android.provider.CalendarContract;
+import android.provider.ContactsContract;
 import android.provider.Settings;
+import android.util.Base64;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowInsets;
@@ -37,8 +48,18 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Full-screen home launcher that draws an iPod Classic. Music comes from the embedded
@@ -48,11 +69,14 @@ public class MainActivity extends Activity {
     private static final String TAG = "iPodLauncher";
     private static final String ASSET_URL = "file:///android_asset/index.html";
     private static final int REQUEST_GOOGLE_SIGN_IN = 4217;
+    private static final int REQUEST_CALENDAR_PERMISSION = 5301;
+    private static final int REQUEST_CONTACTS_PERMISSION = 5302;
 
     private WebView webView;
     private Vibrator vibrator;
     private AudioManager audioManager;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Map<String, String> iconCache = new HashMap<>();
     private volatile boolean pageReady = false;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -230,6 +254,20 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        boolean granted = grantResults != null && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (requestCode == REQUEST_CALENDAR_PERMISSION) {
+            dispatchToJs("window.iPodApp && window.iPodApp.onNativePermission && window.iPodApp.onNativePermission('calendar', "
+                    + (granted ? "true" : "false") + ");");
+        } else if (requestCode == REQUEST_CONTACTS_PERMISSION) {
+            dispatchToJs("window.iPodApp && window.iPodApp.onNativePermission && window.iPodApp.onNativePermission('contacts', "
+                    + (granted ? "true" : "false") + ");");
+        }
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
@@ -329,6 +367,7 @@ public class MainActivity extends Activity {
             state.put("battery", batteryJson());
             state.put("sdkInt", Build.VERSION.SDK_INT);
             state.put("appVersion", getVersionName());
+            state.put("nextAlarm", nextAlarmFormatted());
             state.put("model", (Build.MANUFACTURER + " " + Build.MODEL).trim());
         } catch (JSONException ignored) {
             // Never happens for plain values.
@@ -341,8 +380,329 @@ public class MainActivity extends Activity {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "2.1.2";
+            return "2.2.0";
         }
+    }
+
+    /* ---------- Extras: installed apps, alarms, calendar and contacts ---------- */
+
+    private String nextAlarmFormatted() {
+        try {
+            String value = Settings.System.getString(getContentResolver(), "next_alarm_formatted");
+            return value == null ? "" : value.trim();
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
+    private boolean canHandle(Intent intent) {
+        if (intent == null) {
+            return false;
+        }
+        try {
+            return !getPackageManager().queryIntentActivities(intent, 0).isEmpty();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private String startExternal(Intent intent) {
+        if (!canHandle(intent)) {
+            return "none";
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        mainHandler.post(() -> {
+            try {
+                startActivity(intent);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Could not open " + intent, e);
+            }
+        });
+        return "opened";
+    }
+
+    private String appsJson() {
+        JSONArray out = new JSONArray();
+        try {
+            Intent intent = new Intent(Intent.ACTION_MAIN);
+            intent.addCategory(Intent.CATEGORY_LAUNCHER);
+            PackageManager pm = getPackageManager();
+            List<ResolveInfo> resolved = pm.queryIntentActivities(intent, 0);
+            Set<String> seen = new HashSet<>();
+            List<JSONObject> apps = new ArrayList<>();
+            for (ResolveInfo ri : resolved) {
+                if (ri == null || ri.activityInfo == null || ri.activityInfo.applicationInfo == null) {
+                    continue;
+                }
+                String pkg = ri.activityInfo.packageName;
+                if (pkg == null || pkg.equals(getPackageName()) || !seen.add(pkg)) {
+                    continue;
+                }
+                int flags = ri.activityInfo.applicationInfo.flags;
+                boolean system = (flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                        && (flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
+                if (system) {
+                    continue;
+                }
+                CharSequence label = ri.loadLabel(pm);
+                String name = label == null ? "" : label.toString().trim();
+                if (name.isEmpty()) {
+                    name = pkg;
+                }
+                try {
+                    JSONObject app = new JSONObject();
+                    app.put("package", pkg);
+                    app.put("label", name);
+                    apps.add(app);
+                } catch (JSONException ignored) {
+                    // Never happens for plain strings.
+                }
+            }
+            Collections.sort(apps, (a, b) -> a.optString("label").compareToIgnoreCase(b.optString("label")));
+            for (JSONObject app : apps) {
+                out.put(app);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not list the installed apps", e);
+        }
+        return out.toString();
+    }
+
+    private String iconDataUrl(String packageName) {
+        if (packageName == null || packageName.isEmpty()) {
+            return "";
+        }
+        synchronized (iconCache) {
+            String cached = iconCache.get(packageName);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        String url = "";
+        try {
+            Drawable drawable = getPackageManager().getApplicationIcon(packageName);
+            int size = 128;
+            Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            drawable.setBounds(0, 0, size, size);
+            drawable.draw(canvas);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes);
+            bitmap.recycle();
+            url = "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not load the icon of " + packageName, e);
+        }
+        synchronized (iconCache) {
+            iconCache.put(packageName, url);
+        }
+        return url;
+    }
+
+    private String openAlarmClockApp() {
+        Intent show = new Intent(AlarmClock.ACTION_SHOW_ALARMS);
+        if (canHandle(show)) {
+            return startExternal(show);
+        }
+        String[] candidates = {
+                "com.google.android.deskclock", "com.android.deskclock", "com.sec.android.app.clockpackage",
+                "com.oplus.alarmclock", "com.coloros.alarmclock"
+        };
+        for (String pkg : candidates) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch != null) {
+                return startExternal(launch);
+            }
+        }
+        return "none";
+    }
+
+    private String openCalendarApp(long timeMillis) {
+        try {
+            Uri.Builder builder = CalendarContract.CONTENT_URI.buildUpon();
+            if (timeMillis > 0) {
+                builder.appendPath(String.valueOf(timeMillis));
+            }
+            Intent view = new Intent(Intent.ACTION_VIEW, builder.build());
+            if (canHandle(view)) {
+                return startExternal(view);
+            }
+        } catch (RuntimeException ignored) {
+            // Fall through to the Calendar app intent.
+        }
+        Intent app = new Intent(Intent.ACTION_MAIN);
+        app.addCategory(Intent.CATEGORY_APP_CALENDAR);
+        if (canHandle(app)) {
+            return startExternal(app);
+        }
+        return "none";
+    }
+
+    private String openContactsApp() {
+        Intent app = new Intent(Intent.ACTION_MAIN);
+        app.addCategory(Intent.CATEGORY_APP_CONTACTS);
+        if (canHandle(app)) {
+            return startExternal(app);
+        }
+        Intent view = new Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI);
+        if (canHandle(view)) {
+            return startExternal(view);
+        }
+        return "none";
+    }
+
+    private String dialNumber(String number) {
+        if (number == null || number.trim().isEmpty()) {
+            return "none";
+        }
+        Intent dial = new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number.trim(), null));
+        if (canHandle(dial)) {
+            return startExternal(dial);
+        }
+        return "none";
+    }
+
+    private boolean ensurePermission(String permission, int requestCode) {
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            return true;
+        }
+        mainHandler.post(() -> {
+            try {
+                requestPermissions(new String[]{permission}, requestCode);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Could not request " + permission, e);
+            }
+        });
+        return false;
+    }
+
+    private String calendarEventsJson() {
+        JSONObject out = new JSONObject();
+        if (!ensurePermission(Manifest.permission.READ_CALENDAR, REQUEST_CALENDAR_PERMISSION)) {
+            try {
+                out.put("status", "permission");
+                out.put("events", new JSONArray());
+            } catch (JSONException ignored) {
+                // Never happens for plain values.
+            }
+            return out.toString();
+        }
+        JSONArray events = new JSONArray();
+        long now = System.currentTimeMillis();
+        long end = now + 30L * 24L * 60L * 60L * 1000L;
+        Cursor cursor = null;
+        try {
+            Uri.Builder builder = CalendarContract.Instances.CONTENT_URI.buildUpon();
+            ContentUris.appendId(builder, now);
+            ContentUris.appendId(builder, end);
+            String[] projection = {
+                    CalendarContract.Instances.TITLE,
+                    CalendarContract.Instances.BEGIN,
+                    CalendarContract.Instances.END,
+                    CalendarContract.Instances.ALL_DAY,
+                    CalendarContract.Instances.EVENT_LOCATION,
+                    CalendarContract.Instances.CALENDAR_DISPLAY_NAME
+            };
+            cursor = getContentResolver().query(builder.build(), projection, null, null,
+                    CalendarContract.Instances.BEGIN + " ASC");
+            while (cursor != null && cursor.moveToNext() && events.length() < 60) {
+                try {
+                    String title = cursor.getString(0);
+                    String location = cursor.getString(4);
+                    String calendar = cursor.getString(5);
+                    JSONObject event = new JSONObject();
+                    event.put("title", title == null || title.trim().isEmpty() ? "(No title)" : title.trim());
+                    event.put("begin", cursor.getLong(1));
+                    event.put("end", cursor.getLong(2));
+                    event.put("allDay", cursor.getInt(3) == 1);
+                    event.put("location", location == null ? "" : location.trim());
+                    event.put("calendar", calendar == null ? "" : calendar.trim());
+                    events.put(event);
+                } catch (JSONException ignored) {
+                    // Skip a malformed event.
+                }
+            }
+            out.put("status", "ok");
+            out.put("events", events);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not read the calendar", e);
+            try {
+                out.put("status", "error");
+                out.put("events", new JSONArray());
+            } catch (JSONException ignored) {
+                // Never happens for plain values.
+            }
+        } finally {
+            if (cursor != null) {
+                try {
+                    cursor.close();
+                } catch (RuntimeException ignored) {
+                    // Nothing to do.
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    private String contactsJson() {
+        JSONObject out = new JSONObject();
+        if (!ensurePermission(Manifest.permission.READ_CONTACTS, REQUEST_CONTACTS_PERMISSION)) {
+            try {
+                out.put("status", "permission");
+                out.put("contacts", new JSONArray());
+            } catch (JSONException ignored) {
+                // Never happens for plain values.
+            }
+            return out.toString();
+        }
+        JSONArray contacts = new JSONArray();
+        Cursor cursor = null;
+        Set<String> seen = new HashSet<>();
+        try {
+            String[] projection = {
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+            };
+            cursor = getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection,
+                    null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC");
+            while (cursor != null && cursor.moveToNext() && contacts.length() < 250) {
+                String name = cursor.getString(0);
+                String number = cursor.getString(1);
+                if (name == null || name.trim().isEmpty() || number == null || number.trim().isEmpty()) {
+                    continue;
+                }
+                if (!seen.add(name.trim() + "\u0000" + number.trim())) {
+                    continue;
+                }
+                try {
+                    JSONObject contact = new JSONObject();
+                    contact.put("name", name.trim());
+                    contact.put("number", number.trim());
+                    contacts.put(contact);
+                } catch (JSONException ignored) {
+                    // Skip a malformed contact.
+                }
+            }
+            out.put("status", "ok");
+            out.put("contacts", contacts);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not read the contacts", e);
+            try {
+                out.put("status", "error");
+                out.put("contacts", new JSONArray());
+            } catch (JSONException ignored) {
+                // Never happens for plain values.
+            }
+        } finally {
+            if (cursor != null) {
+                try {
+                    cursor.close();
+                } catch (RuntimeException ignored) {
+                    // Nothing to do.
+                }
+            }
+        }
+        return out.toString();
     }
 
     /** Methods exposed to the WebView as window.IpodNative. */
@@ -520,6 +880,60 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String refreshState() {
             return stateJson().toString();
+        }
+
+        @JavascriptInterface
+        public String listApps() {
+            return appsJson();
+        }
+
+        @JavascriptInterface
+        public String getAppIcon(String packageName) {
+            return iconDataUrl(packageName);
+        }
+
+        @JavascriptInterface
+        public String launchApp(String packageName) {
+            if (packageName == null || packageName.trim().isEmpty()) {
+                return "none";
+            }
+            return startExternal(getPackageManager().getLaunchIntentForPackage(packageName.trim()));
+        }
+
+        @JavascriptInterface
+        public String openAlarmClock() {
+            return openAlarmClockApp();
+        }
+
+        @JavascriptInterface
+        public String calendarEvents() {
+            return calendarEventsJson();
+        }
+
+        @JavascriptInterface
+        public String openCalendar(String timeMillis) {
+            long time = 0;
+            try {
+                time = Long.parseLong(timeMillis == null ? "" : timeMillis.trim());
+            } catch (NumberFormatException ignored) {
+                // Open the calendar without a date.
+            }
+            return openCalendarApp(time);
+        }
+
+        @JavascriptInterface
+        public String listContacts() {
+            return contactsJson();
+        }
+
+        @JavascriptInterface
+        public String dial(String number) {
+            return dialNumber(number);
+        }
+
+        @JavascriptInterface
+        public String openContactsApp() {
+            return MainActivity.this.openContactsApp();
         }
     }
 }
