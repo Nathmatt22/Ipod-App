@@ -8,7 +8,7 @@
   function playingId() { return (st.playback.active && st.playback.song) ? st.playback.song.id : ''; }
   function needsConnection() {
     if (st.connected) return true;
-    ui.alert('Not Connected', 'The iPod is not connected to Metrolist yet.\n\nOpen Settings > Metrolist to connect, then try again.', 'OK');
+    ui.alert('Not Connected', 'The music engine is not connected yet.\n\nRetry the connection from the Connection screen, then try again.', 'OK');
     return false;
   }
   S.needsConnection = needsConnection;
@@ -119,7 +119,7 @@
       label: 'Shuffle Songs', onSelect: function () {
         if (!needsConnection()) return;
         if (!st.library.loaded) { ui.alert('Library', st.library.loading ? 'Your library is still loading.' : 'No library is loaded yet.', 'OK'); return; }
-        if (!st.library.songs.length) { ui.alert('No Songs', 'There are no songs in your Metrolist library yet.', 'OK'); return; }
+        if (!st.library.songs.length) { ui.alert('No Songs', 'There are no songs in the library yet.', 'OK'); return; }
         api.playSongs(st.library.songs, { forceShuffle: true, queueTitle: '' });
       }
     });
@@ -143,12 +143,12 @@
     return S.listPage(view, 'Music', rows, { split: true, statusTitle: 'Music' });
   };
 
-  S.buildVideos = function (view) { return S.emptyPage(view, 'Videos', 'No Videos', 'Metrolist Remote API shares songs and playlists only. Videos are not available in this launcher.'); };
+  S.buildVideos = function (view) { return S.emptyPage(view, 'Videos', 'No Videos', 'The music engine plays songs only. Videos are not available in this launcher.'); };
   S.buildPhotos = function (view) { return S.emptyPage(view, 'Photos', 'No Photos', 'Photos are not part of the iPod Classic launcher. Your music artwork appears on the split pane and in Cover Flow.'); };
-  S.buildPodcasts = function (view) { return S.emptyPage(view, 'Podcasts', 'No Podcasts', 'Podcasts are not available through the Metrolist Remote API.'); };
-  S.buildGenres = function (view) { return S.emptyPage(view, 'Genres', 'Not Available', 'The Remote API does not expose genre metadata.'); };
-  S.buildComposers = function (view) { return S.emptyPage(view, 'Composers', 'Not Available', 'The Remote API does not expose composer metadata.'); };
-  S.buildAudiobooks = function (view) { return S.emptyPage(view, 'Audiobooks', 'Not Available', 'Audiobooks are not available through the Metrolist Remote API.'); };
+  S.buildPodcasts = function (view) { return S.emptyPage(view, 'Podcasts', 'No Podcasts', 'Podcasts are not available in this launcher.'); };
+  S.buildGenres = function (view) { return S.emptyPage(view, 'Genres', 'Not Available', 'YouTube Music home and charts do not expose genre metadata.'); };
+  S.buildComposers = function (view) { return S.emptyPage(view, 'Composers', 'Not Available', 'YouTube Music home and charts do not expose composer metadata.'); };
+  S.buildAudiobooks = function (view) { return S.emptyPage(view, 'Audiobooks', 'Not Available', 'Audiobooks are not available in this launcher.'); };
 
   /* ================= LIBRARY ================= */
   function loadingOrEmpty(view, title, emptyTitle, emptyNote) {
@@ -161,7 +161,7 @@
 
   S.buildPlaylists = function (view) {
     var pls = st.library.playlists || [];
-    if (!pls.length) return loadingOrEmpty(view, 'Playlists', 'No Playlists', 'Create playlists in Metrolist, then refresh your library in Settings > Metrolist.');
+    if (!pls.length) return loadingOrEmpty(view, 'Playlists', 'No Playlists', 'Refresh the library in Settings > Refresh Library.');
     var pid = playingId();
     var rows = pls.map(function (pl) {
       return {
@@ -177,7 +177,7 @@
   S.buildPlaylist = function (view) {
     var pl = null, lib = st.library;
     for (var i = 0; i < lib.playlists.length; i++) if (lib.playlists[i].id === view.params.id) { pl = lib.playlists[i]; break; }
-    if (!pl) return S.emptyPage(view, 'Playlist', 'Playlist Not Found', 'It may have been removed in Metrolist. Refresh your library in Settings > Metrolist.');
+    if (!pl) return S.emptyPage(view, 'Playlist', 'Playlist Not Found', 'It may have changed on YouTube Music. Refresh the library in Settings > Refresh Library.');
     if (!pl.songs.length) return S.emptyPage(view, pl.name, 'No Songs', st.library.loading ? 'Loading your library…' : 'This playlist has no songs yet.');
     var rows = S.songRows(pl.songs, function (song, idx) { S.playPlaylistFrom(pl, idx); });
     return S.listPage(view, pl.name, rows, {});
@@ -185,7 +185,7 @@
 
   S.buildArtists = function (view) {
     var artists = st.library.artists || [];
-    if (!artists.length) return loadingOrEmpty(view, 'Artists', 'No Artists', 'Artists are built from the songs in your Metrolist playlists.');
+    if (!artists.length) return loadingOrEmpty(view, 'Artists', 'No Artists', 'Artists are built from the songs in your library.');
     var rows = artists.map(function (ar) {
       return {
         label: ar.name,
@@ -197,7 +197,7 @@
 
   S.buildArtist = function (view) {
     var ar = st.library.artistMap ? st.library.artistMap[view.params.key] : null;
-    if (!ar) return S.emptyPage(view, view.params.name || 'Artist', 'Artist Not Found', 'Refresh your library in Settings > Metrolist.');
+    if (!ar) return S.emptyPage(view, view.params.name || 'Artist', 'Artist Not Found', 'Refresh the library in Settings > Refresh Library.');
     var rows = [{
       label: 'All Songs',
       onSelect: function () { S.playSongList(ar.songs, 0, ar.name); }
@@ -209,21 +209,21 @@
 
   S.buildAlbums = function (view) {
     var albums = st.library.albums || [];
-    if (!albums.length) return loadingOrEmpty(view, 'Albums', 'No Albums', 'Albums are built from the album names in your Metrolist playlists.');
+    if (!albums.length) return loadingOrEmpty(view, 'Albums', 'No Albums', 'Albums are built from the songs in your library.');
     var rows = S.albumRows(albums, function (al) { nav('album', { key: al.key, name: al.name }); });
     return S.listPage(view, 'Albums', rows, {});
   };
 
   S.buildAlbum = function (view) {
     var al = st.library.albumMap ? st.library.albumMap[view.params.key] : null;
-    if (!al) return S.emptyPage(view, view.params.name || 'Album', 'Album Not Found', 'Refresh your library in Settings > Metrolist.');
+    if (!al) return S.emptyPage(view, view.params.name || 'Album', 'Album Not Found', 'Refresh the library in Settings > Refresh Library.');
     var rows = S.songRows(al.songs, function (song, idx) { S.playAlbumFrom(al, idx); });
     return S.listPage(view, al.name, rows, {});
   };
 
   S.buildSongs = function (view) {
     var songs = st.library.songsSorted || [];
-    if (!songs.length) return loadingOrEmpty(view, 'Songs', 'No Songs', 'Add songs to your Metrolist playlists, then refresh your library in Settings > Metrolist.');
+    if (!songs.length) return loadingOrEmpty(view, 'Songs', 'No Songs', 'Refresh the library in Settings > Refresh Library.');
     var rows = S.songRows(songs, function (song, idx) { S.playSongList(songs, idx, 'Songs'); });
     return S.listPage(view, 'Songs', rows, {});
   };

@@ -1,17 +1,21 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id 'com.android.application'
 }
 
 android {
     namespace 'com.ipodclassic.launcher'
-    compileSdk 35
+    compileSdk {
+        version = release(37) { minorApiLevel = 0 }
+    }
 
     defaultConfig {
         applicationId 'com.ipodclassic.launcher'
-        minSdk 23
+        minSdk 24
         targetSdk 35
-        versionCode 2
-        versionName '1.1.0'
+        versionCode 3
+        versionName '2.0.0'
     }
 
     signingConfigs {
@@ -52,14 +56,36 @@ android {
         noCompress 'woff'
     }
 
+    packaging {
+        resources {
+            excludes += [
+                'META-INF/AL2.0',
+                'META-INF/LGPL2.1',
+                'META-INF/DEPENDENCIES',
+                'META-INF/INDEX.LIST'
+            ]
+        }
+    }
+
     lint {
         abortOnError false
         checkReleaseBuilds false
     }
+}
 
-    applicationVariants.all { variant ->
-        variant.outputs.all {
-            outputFileName = "iPodClassic-Launcher-${variant.versionName}-${variant.buildType.name}.apk"
-        }
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    // Metrolist's YouTube / YouTube Music engine (InnerTubeX, GPL-3.0), pinned to the
+    // commit Metrolist itself uses.
+    implementation 'com.github.MetrolistGroup.innertubex:innertubex:c49be6d7f7e00763bbe2879e0e16c0ef01ab3b2e'
+    // HTTP engine for InnerTubeX (Ktor client).
+    implementation 'io.ktor:ktor-client-okhttp:3.6.2'
+    // On-device audio playback (ExoPlayer + HLS).
+    implementation 'androidx.media3:media3-exoplayer:1.11.2'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.11.2'
 }

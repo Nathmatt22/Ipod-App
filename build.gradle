@@ -1,4 +1,16 @@
 // Root build file for the iPod Classic launcher.
+// AGP 9 built-in Kotlin uses the Kotlin Gradle plugin found on the buildscript classpath.
+// InnerTubeX is compiled with Kotlin 2.5.0, so pin that compiler version here.
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0'
+    }
+}
+
 plugins {
-    id 'com.android.application' version '8.7.3' apply false
+    id 'com.android.application' version '9.5.3' apply false
 }

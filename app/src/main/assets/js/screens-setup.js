@@ -18,7 +18,7 @@
     };
   };
   S.buildConnecting = function (view) {
-    return S.buildBoot({ params: {}, hint: view.hint || 'Connecting to Metrolist…', small: true, bar: true, foot: '', _rows: [], _rowSelector: null });
+    return S.buildBoot({ params: {}, hint: view.hint || 'Connecting to YouTube Music…', small: true, bar: true, foot: '', _rows: [], _rowSelector: null });
   };
 
   /* ================= SETUP / TOKEN FORM ================= */
@@ -144,30 +144,20 @@
       if (!err) { app.enterMain(); return; }
       if (app.currentView() && app.currentView().name === 'connection') {
         ui.openModal({
-          title: 'Connection Failed', text: err.message || 'Metrolist is not reachable.', buttons: [{ label: 'OK' }]
+          title: 'Connection Failed', text: err.message || 'YouTube Music is not reachable.', buttons: [{ label: 'OK' }]
         });
         app.rerenderCurrent('none');
       } else if (app.currentView() && app.currentView().name === 'offline') {
-        ui.openModal({ title: 'Still Offline', text: err.message || 'Metrolist is not reachable.', buttons: [{ label: 'OK' }] });
+        ui.openModal({ title: 'Still Offline', text: err.message || 'YouTube Music is not reachable.', buttons: [{ label: 'OK' }] });
       }
     });
   }
   S.retryConnect = retryConnect;
 
   S.buildConnection = function (view) {
-    var n = st.native;
-    var host = n.host || '127.0.0.1', port = n.port || 8765;
     var first = String(st.connectionError || '').split('\n')[0];
     var rows = [
-      { label: 'Retry Connection', onSelect: retryConnect },
-      { label: 'Set Up Metrolist', onSelect: function () { nav('token', { fromConnection: true }); } },
-      {
-        label: 'Open Metrolist', onSelect: function () {
-          var r = api.openMetrolist();
-          if (r === 'store') ui.alert('Metrolist', 'Metrolist is not installed. The releases page was opened in your browser. Install Metrolist 14.2 or newer, open it once, then return.', 'OK');
-          else if (r === 'none') ui.alert('Metrolist', 'Could not open Metrolist on this device.', 'OK');
-        }
-      }
+      { label: 'Retry Connection', onSelect: retryConnect }
     ];
     if (api.hasCache()) {
       rows.push({
@@ -178,15 +168,14 @@
         }
       });
     }
-    rows.push({ label: 'Setup Guide', onSelect: function () { nav('guide'); } });
     rows.push({ label: 'Home Settings', onSelect: function () { api.openHomeSettings(); } });
     view._rows = rows;
     view._rowSelector = '.list-rows .row';
     var status = st.connected ? 'Connected' : (st.connecting ? 'Connecting…' : 'Not Connected');
-    var detail = st.connected ? 'Metrolist Remote API is ready.' : (first || 'Metrolist is not reachable.');
+    var detail = st.connected ? 'Metrolist engine is ready.' : (first || 'YouTube Music is not reachable.');
     var html = ui.statusbarHtml('Connection') +
       '<div class="info-strip" style="height:38px;padding-bottom:3px">' +
-        '<b><span style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:' + (st.connected ? '#35b34a' : '#d9482f') + '"></span>' + status + '</b> · ' + esc(host + ':' + port) +
+        '<b><span style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:' + (st.connected ? '#35b34a' : '#d9482f') + '"></span>' + status + '</b> · On-device' +
         '<span class="info-small">' + esc(detail) + '</span>' +
       '</div>' +
       '<div class="list-viewport" style="top:58px"><div class="list-rows" data-rows="1" id="listRows">' +
@@ -197,7 +186,7 @@
   S.buildOffline = function (view) {
     var lib = st.library;
     if (!lib.loaded || !lib.playlists.length) {
-      return S.emptyPage(view, 'Offline', 'No Cached Library', 'Connect to Metrolist once to store your library on this device. Then your menus work offline.');
+      return S.emptyPage(view, 'Offline', 'No Cached Library', 'Load music once while online to store your library on this device. Then your menus work offline.');
     }
     var rows = [
       { label: 'Browse Music', onSelect: function () { nav('music'); } },
@@ -206,8 +195,7 @@
       { label: 'Albums', onSelect: function () { nav('albums'); } },
       { label: 'Songs', onSelect: function () { nav('songs'); } },
       { label: 'Cover Flow', onSelect: function () { nav('coverflow'); } },
-      { label: 'Retry Connection', onSelect: retryConnect },
-      { label: 'Set Up Metrolist', onSelect: function () { nav('token', { fromConnection: true }); } }
+      { label: 'Retry Connection', onSelect: retryConnect }
     ];
     view._rows = rows;
     view._rowSelector = '.list-rows .row';
@@ -286,13 +274,13 @@
       var stt = view.searchState;
       var area;
       if (stt.loading && !rows.length) {
-        area = '<div class="sr-msg"><div class="loading-title">Searching Metrolist…</div><div class="loading-bar"><i></i></div></div>';
+        area = '<div class="sr-msg"><div class="loading-title">Searching YouTube Music…</div><div class="loading-bar"><i></i></div></div>';
       } else if (!rows.length) {
-        area = '<div class="sr-msg">' + (stt.error ? ('Metrolist search failed.<br><span>' + esc(stt.error) + '</span>') : ('No Results<br><span>No songs match “' + esc(view.query) + '”.</span>')) + '</div>';
+        area = '<div class="sr-msg">' + (stt.error ? ('Search failed.<br><span>' + esc(stt.error) + '</span>') : ('No Results<br><span>No songs match “' + esc(view.query) + '”.</span>')) + '</div>';
       } else {
         area = '<div class="sr-rows" data-rows="1" id="srRows">' + ui.rowsHtml(rows, view.cursor) + '</div><div class="list-scrollbar"><i></i></div>';
       }
-      var hintText = stt.loading ? 'Searching Metrolist…' : (rows.length ? 'Center: Play  ·  MENU: Edit search' : 'Center: Retry search  ·  MENU: Edit search');
+      var hintText = stt.loading ? 'Searching YouTube Music…' : (rows.length ? 'Center: Play  ·  MENU: Edit search' : 'Center: Retry search  ·  MENU: Edit search');
       return {
         html: ui.statusbarHtml('Search') + top + '<div class="search-results-list" style="top:47px">' + area + '<div class="sr-hint">' + hintText + '</div></div>',
         cls: 'search-page', interactive: false
@@ -312,7 +300,7 @@
       }
       preview = ph;
     } else {
-      preview = '<div class="sp-placeholder">No local match. Press ▶❚❚ or ▶▶| to search Metrolist.</div>';
+      preview = '<div class="sp-placeholder">No local match. Press ▶❚❚ or ▶▶| to search YouTube Music.</div>';
     }
     var grid = '<div class="search-grid">';
     var keys = S.SEARCH_KEYS;

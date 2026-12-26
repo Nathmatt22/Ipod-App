@@ -116,9 +116,20 @@
         if (p.haptics) api.haptic('select');
       }
     };
+    var refreshRow = {
+      label: 'Refresh Library', onSelect: function () {
+        if (!st.connected) { ui.alert('Not Connected', 'Retry the connection from the Connection screen first.', 'OK'); return; }
+        if (st.library.loading) return;
+        api.haptic('select');
+        api.refreshLibrary(function (err) {
+          if (err) ui.alert('Refresh Failed', err.message || 'Could not refresh the library.', 'OK');
+          else ui.alert('Library', 'Library updated from YouTube Music.', 'OK');
+        }, true);
+      }
+    };
     var rows = [
       { label: 'About', onSelect: function () { S.aboutPage = 0; nav('settingsAbout'); } },
-      { label: 'Metrolist', onSelect: function () { nav('settingsMetrolist'); } },
+      refreshRow,
       { label: 'Shuffle', value: Ipod.shuffleLabel(p.shuffle), onSelect: function () { nav('settingsShuffle'); } },
       clickerRow,
       hapticsRow,
@@ -194,31 +205,32 @@
         '<div class="about-row">Playlists<span>' + lib.playlists.length + '</span></div>' +
         '<div class="about-row">Artists<span>' + lib.artists.length + '</span></div>' +
         '<div class="about-row">Albums<span>' + lib.albums.length + '</span></div>' +
-        '<div class="about-row">Metrolist<span class="' + (st.connected ? 'good' : '') + '">' + (st.connected ? 'Connected' : 'Not Connected') + '</span></div>' +
-        '<div class="about-row">Server<span>' + esc((st.native.host || '127.0.0.1') + ':' + (st.native.port || 8765)) + '</span></div>' +
-        '<div class="about-row">Version<span>' + esc(st.native.appVersion || '1.1.0') + '</span></div>';
+        '<div class="about-row">Metrolist Engine<span class="' + (st.connected ? 'good' : '') + '">' + (st.connected ? 'Connected' : 'Not Connected') + '</span></div>' +
+        '<div class="about-row">Engine<span>On-device</span></div>' +
+        '<div class="about-row">Version<span>' + esc(st.native.appVersion || '2.0.0') + '</span></div>';
     } else if (page === 1) {
       var savedAt = lib.loadedAt ? new Date(lib.loadedAt) : null;
       var when = savedAt ? (savedAt.toLocaleDateString() + ' ' + savedAt.toLocaleTimeString().replace(/:\d\d$/, '')) : 'Never';
       var bytes = 0;
       try { bytes = (window.localStorage.getItem('ipodclassic.library.v2') || '').length; } catch (e) {}
       inner = '<div class="about-head">Library &amp; Device</div>' +
-        '<div class="about-row">Library Source<span>' + (lib.fromCache ? 'Cached Library' : (st.connected ? 'Metrolist Live' : 'None')) + '</span></div>' +
+        '<div class="about-row">Library Source<span>' + (lib.fromCache ? 'Cached Library' : (st.connected ? 'YouTube Music' : 'None')) + '</span></div>' +
         '<div class="about-row">Last Update<span>' + esc(when) + '</span></div>' +
         '<div class="about-row">Cache Size<span>' + Math.max(1, Math.round(bytes / 1024)) + ' KB</span></div>' +
         '<div class="about-row">Android SDK<span>' + (st.native.sdkInt || '—') + '</span></div>' +
         '<div class="about-row">Device<span>' + esc(st.native.model || 'Android') + '</span></div>' +
-        '<div class="about-row">Metrolist Needs<span>Android 7.0+</span></div>' +
-        '<div class="about-row">Launcher Needs<span>Android 6.0+</span></div>';
+        '<div class="about-row">Engine Needs<span>Android 7.0+</span></div>' +
+        '<div class="about-row">Launcher Needs<span>Android 7.0+</span></div>';
     } else {
       inner = '<div class="about-head">Credits &amp; Legal</div>' +
         '<div class="about-row">Project<span>Fan-made launcher</span></div>' +
         '<div class="about-row">Apple / iPod<span>Not affiliated</span></div>' +
-        '<div class="about-row">Metrolist<span>GPL-3.0</span></div>' +
+        '<div class="about-row">Metrolist Engine<span>GPL-3.0</span></div>' +
+        '<div class="about-row">InnerTubeX<span>GPL-3.0</span></div>' +
+        '<div class="about-row">Media3 ExoPlayer<span>Apache-2.0</span></div>' +
         '<div class="about-row">Open Sans<span>SIL OFL 1.1</span></div>' +
         '<div class="about-row">Artwork<span>Generated / YouTube</span></div>' +
-        '<div class="about-row">Remote API<span>Metrolist 14.2+</span></div>' +
-        '<div class="about-row">Local Only<span>127.0.0.1:8765</span></div>';
+        '<div class="about-row">Source Code<span>Nathmatt22/Ipod-App</span></div>';
     }
     return {
       html: ui.statusbarHtml('About') + '<div class="about-body">' + inner + '</div>' +

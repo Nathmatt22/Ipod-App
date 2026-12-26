@@ -22,15 +22,16 @@
 
   var state = Ipod.state = {
     native: {
-      hasToken: false,
-      host: '127.0.0.1',
-      port: 8765,
+      hasToken: true,
+      host: 'On-device',
+      port: 0,
+      engine: 'embedded',
       metrolistInstalled: false,
       isDefaultLauncher: false,
       volume: { percent: 50, step: 7, max: 15 },
       battery: { percent: 100, charging: false },
       sdkInt: 24,
-      appVersion: '1.1.0',
+      appVersion: '2.0.0',
       model: ''
     },
     hasNative: !!window.IpodNative,

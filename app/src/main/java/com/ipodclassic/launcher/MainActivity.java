@@ -8,7 +8,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
@@ -40,38 +39,17 @@ import android.widget.FrameLayout;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.atomic.AtomicInteger;
-
 /**
- * Full-screen home launcher that draws an iPod Classic and talks to the
- * official Metrolist Remote API (localhost by default).
+ * Full-screen home launcher that draws an iPod Classic. Music comes from the embedded
+ * Metrolist engine (InnerTubeX + Media3 ExoPlayer); no separate app or server is needed.
  */
 public class MainActivity extends Activity {
     private static final String TAG = "iPodLauncher";
     private static final String ASSET_URL = "file:///android_asset/index.html";
-    private static final String METROLIST_PACKAGE = "com.metrolist.music";
-    private static final String METROLIST_RELEASES = "https://github.com/MetrolistGroup/Metrolist/releases/latest";
-    private static final String PREFS = "ipod_launcher_prefs";
-    private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
-    private static final int CONNECT_TIMEOUT_MS = 2500;
-    private static final int READ_TIMEOUT_MS = 20000;
 
     private WebView webView;
-    private SharedPreferences prefs;
     private Vibrator vibrator;
     private AudioManager audioManager;
-    private ExecutorService networkExecutor;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private volatile boolean pageReady = false;
 
@@ -79,7 +57,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        IpodEngine.init(getApplicationContext());
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
 
@@ -90,17 +68,6 @@ public class MainActivity extends Activity {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
         }
-
-        networkExecutor = Executors.newFixedThreadPool(3, new ThreadFactory() {
-            private final AtomicInteger count = new AtomicInteger(1);
-
-            @Override
-            public Thread newThread(Runnable runnable) {
-                Thread thread = new Thread(runnable, "ipod-metrolist-" + count.getAndIncrement());
-                thread.setDaemon(true);
-                return thread;
-            }
-        });
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(42, 44, 47));
@@ -275,23 +242,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (networkExecutor != null) {
-            networkExecutor.shutdownNow();
-        }
         if (webView != null) {
             webView.removeJavascriptInterface("IpodNative");
             webView.destroy();
             webView = null;
         }
         super.onDestroy();
-    }
-
-    private boolean isMetrolistInstalled() {
-        try {
-            return getPackageManager().getLaunchIntentForPackage(METROLIST_PACKAGE) != null;
-        } catch (RuntimeException e) {
-            return false;
-        }
     }
 
     private boolean isDefaultLauncher() {
@@ -354,10 +310,10 @@ public class MainActivity extends Activity {
     private JSONObject stateJson() {
         JSONObject state = new JSONObject();
         try {
-            state.put("hasToken", !getStoredToken().isEmpty());
-            state.put("host", getStoredHost());
-            state.put("port", getStoredPort());
-            state.put("metrolistInstalled", isMetrolistInstalled());
+            state.put("hasToken", true);
+            state.put("host", "On-device");
+            state.put("port", 0);
+            state.put("engine", "embedded");
             state.put("isDefaultLauncher", isDefaultLauncher());
             state.put("volume", volumeJson());
             state.put("battery", batteryJson());
@@ -375,114 +331,8 @@ public class MainActivity extends Activity {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "1.1.0";
+            return "2.0.0";
         }
-    }
-
-    private String getStoredHost() {
-        String host = prefs.getString("api_host", "127.0.0.1");
-        return host == null || host.trim().isEmpty() ? "127.0.0.1" : host.trim();
-    }
-
-    private int getStoredPort() {
-        int port = prefs.getInt("api_port", 8765);
-        return port >= 1 && port <= 65535 ? port : 8765;
-    }
-
-    private String getStoredToken() {
-        String token = prefs.getString("api_token", "");
-        return token == null ? "" : token.trim();
-    }
-
-    private static String readLimited(InputStream stream) throws IOException {
-        if (stream == null) {
-            return "";
-        }
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
-        int total = 0;
-        int read;
-        while ((read = stream.read(buffer)) != -1) {
-            total += read;
-            if (total > MAX_RESPONSE_BYTES) {
-                throw new IOException("Response too large");
-            }
-            out.write(buffer, 0, read);
-        }
-        return new String(out.toByteArray(), StandardCharsets.UTF_8);
-    }
-
-    private static boolean isSafeHost(String host) {
-        return host != null && host.matches("[A-Za-z0-9.\\-\\[\\]:]+") && !host.contains("..");
-    }
-
-    private void runApiCall(final int callbackId, final String method, final String operation, final String body) {
-        networkExecutor.execute(() -> {
-            HttpURLConnection connection = null;
-            try {
-                String token = getStoredToken();
-                if (token.isEmpty()) {
-                    deliverApiResult(callbackId, false, 401, "{\"error\":\"No Metrolist client token is configured.\"}");
-                    return;
-                }
-                if (operation == null || !operation.matches("[A-Za-z0-9_]+")) {
-                    deliverApiResult(callbackId, false, 400, "{\"error\":\"Invalid API operation.\"}");
-                    return;
-                }
-                boolean isGet = "GET".equalsIgnoreCase(method);
-                String host = getStoredHost();
-                if (host.contains(":") && !host.startsWith("[")) {
-                    host = "[" + host + "]";
-                }
-                URL url = new URL("http://" + host + ":" + getStoredPort() + "/api/v1/" + operation);
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setRequestMethod(isGet ? "GET" : "POST");
-                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                connection.setReadTimeout(READ_TIMEOUT_MS);
-                connection.setUseCaches(false);
-                connection.setInstanceFollowRedirects(false);
-                connection.setRequestProperty("Accept", "application/json");
-                connection.setRequestProperty("Authorization", "Bearer " + token);
-                connection.setRequestProperty("User-Agent", "iPodClassicLauncher/1.0");
-                connection.setRequestProperty("Connection", "close");
-                if (!isGet) {
-                    byte[] payload = (body == null || body.trim().isEmpty() ? "{}" : body).getBytes(StandardCharsets.UTF_8);
-                    if (payload.length > 2 * 1024 * 1024) {
-                        deliverApiResult(callbackId, false, 413, "{\"error\":\"Request too large.\"}");
-                        return;
-                    }
-                    connection.setDoOutput(true);
-                    connection.setFixedLengthStreamingMode(payload.length);
-                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                    OutputStream out = connection.getOutputStream();
-                    out.write(payload);
-                    out.flush();
-                    out.close();
-                }
-                int status = connection.getResponseCode();
-                InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
-                String responseBody = readLimited(stream);
-                if (stream != null) {
-                    try {
-                        stream.close();
-                    } catch (IOException ignored) {
-                        // Nothing useful to do.
-                    }
-                }
-                deliverApiResult(callbackId, status >= 200 && status < 300, status, responseBody);
-            } catch (IOException e) {
-                String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                deliverApiResult(callbackId, false, 0,
-                        "{\"error\":" + JSONObject.quote("Cannot reach Metrolist: " + message) + "}");
-            } catch (RuntimeException e) {
-                Log.w(TAG, "API call failed", e);
-                deliverApiResult(callbackId, false, 0, "{\"error\":\"Cannot reach Metrolist.\"}");
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
-            }
-        });
     }
 
     /** Methods exposed to the WebView as window.IpodNative. */
@@ -493,33 +343,6 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String saveConfig(String host, int port, String token) {
-            String cleanHost = host == null ? "" : host.trim();
-            if (cleanHost.isEmpty()) {
-                cleanHost = "127.0.0.1";
-            }
-            cleanHost = cleanHost.replaceFirst("^https?://", "").replaceAll("/.*$", "");
-            if (!isSafeHost(cleanHost)) {
-                return "{\"ok\":false,\"error\":\"Invalid server address.\"}";
-            }
-            int cleanPort = port >= 1 && port <= 65535 ? port : 8765;
-            SharedPreferences.Editor editor = prefs.edit();
-            editor.putString("api_host", cleanHost);
-            editor.putInt("api_port", cleanPort);
-            if (token != null && !token.trim().isEmpty()) {
-                editor.putString("api_token", token.trim());
-            }
-            editor.apply();
-            return "{\"ok\":true}";
-        }
-
-        @JavascriptInterface
-        public String clearConfig() {
-            prefs.edit().remove("api_token").putString("api_host", "127.0.0.1").putInt("api_port", 8765).apply();
-            return "{\"ok\":true}";
-        }
-
-        @JavascriptInterface
         public void api(String callbackId, String method, String operation, String body) {
             int id;
             try {
@@ -527,7 +350,9 @@ public class MainActivity extends Activity {
             } catch (NumberFormatException e) {
                 return;
             }
-            runApiCall(id, method, operation, body);
+            IpodEngine.dispatch(id, method == null ? "GET" : method, operation == null ? "" : operation,
+                    body == null ? "" : body,
+                    (resultId, ok, status, responseBody) -> deliverApiResult(resultId, ok, status, responseBody));
         }
 
         @JavascriptInterface
@@ -612,30 +437,6 @@ public class MainActivity extends Activity {
                 Log.w(TAG, "Clipboard read failed", e);
             }
             return "";
-        }
-
-        @JavascriptInterface
-        public String openMetrolist() {
-            if (isMetrolistInstalled()) {
-                try {
-                    Intent launch = getPackageManager().getLaunchIntentForPackage(METROLIST_PACKAGE);
-                    if (launch != null) {
-                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                        startActivity(launch);
-                        return "opened";
-                    }
-                } catch (RuntimeException e) {
-                    Log.w(TAG, "Cannot open Metrolist", e);
-                }
-            }
-            try {
-                Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(METROLIST_RELEASES));
-                browser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(browser);
-                return "store";
-            } catch (RuntimeException e) {
-                return "none";
-            }
         }
 
         @JavascriptInterface

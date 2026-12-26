@@ -329,7 +329,7 @@
     var html = ui.statusbarHtml('Cover Flow') + '<div class="cf-page"><div class="cf-stage" id="cfStage">';
     if (!albums.length) {
       html += '<div class="cf-empty"><div class="empty-inner"><div class="empty-title">' + (st.library.loading ? 'Loading…' : 'No Albums') + '</div>' +
-        '<div class="empty-note">' + (st.library.loading ? '' : 'Add music in Metrolist to fill Cover Flow.') + '</div></div></div>';
+        '<div class="empty-note">' + (st.library.loading ? '' : 'Songs from YouTube Music fill Cover Flow.') + '</div></div></div>';
       html += '</div></div>';
       return html;
     }

@@ -290,7 +290,7 @@
   }
   function startConnecting() {
     var connecting = createView('connecting');
-    connecting.hint = 'Connecting to Metrolist…';
+    connecting.hint = 'Connecting to YouTube Music…';
     replaceRoot(connecting, 'push');
     api.connect(function (err) {
       if (!err) {
@@ -300,7 +300,7 @@
       }
       api.refreshNativeState();
       replaceRoot(createView('connection'), 'push');
-      ui.openModal({ title: 'Could Not Connect', text: err.message || 'Metrolist is not reachable.', buttons: [{ label: 'OK' }], cancelable: true });
+      ui.openModal({ title: 'Could Not Connect', text: err.message || 'YouTube Music is not reachable.', buttons: [{ label: 'OK' }], cancelable: true });
       api.haptic('error'); Ipod.clicker.play('press');
     });
   }
@@ -321,7 +321,7 @@
         return;
       }
       var conn = createView('connecting');
-      conn.hint = 'Connecting to Metrolist…';
+      conn.hint = 'Connecting to YouTube Music…';
       replaceRoot(conn, 'push');
       api.connect(function (err) {
         if (!err) { api.refreshNativeState(); enterMain(); return; }
@@ -540,7 +540,7 @@
     rerenderCurrent('none');
     if (!st.connected) {
       view.searchState.loading = false;
-      view.searchState.error = 'Not connected to Metrolist.';
+      view.searchState.error = 'Not connected to YouTube Music.';
       if (isCurrentSearch(view, seq) && currentView() === view) rerenderCurrent('none');
       return;
     }
@@ -733,20 +733,20 @@
     replaceRoot(createView('connection'), 'push');
     api.haptic('error');
     ui.openModal({
-      title: 'Connection Lost', text: (err && err.message) || 'Metrolist is not reachable.', buttons: [{ label: 'OK' }], cancelable: true
+      title: 'Connection Lost', text: (err && err.message) || 'YouTube Music is not reachable.', buttons: [{ label: 'OK' }], cancelable: true
     });
   };
   Ipod.onApiError = function (err, context) {
     if (st.modal) return;
     api.haptic('error');
-    ui.openModal({ title: 'Metrolist', text: (err && err.message) || 'The operation failed.', buttons: [{ label: 'OK' }] });
+    ui.openModal({ title: 'Music Engine', text: (err && err.message) || 'The operation failed.', buttons: [{ label: 'OK' }] });
   };
 
   /* ================= CONFIRM RESET ================= */
   app.confirmResetSettings = function (view) {
     ui.openModal({
       title: 'Reset Settings',
-      text: 'Reset Clicker, Wheel Haptics, Shuffle, Brightness and Main Menu to their defaults?\n\nYour Metrolist token, library cache and song ratings are kept.',
+      text: 'Reset Clicker, Wheel Haptics, Shuffle, Brightness and Main Menu to their defaults?\n\nYour library cache and song ratings are kept.',
       cursor: 0,
       buttons: [
         { label: 'Cancel' },

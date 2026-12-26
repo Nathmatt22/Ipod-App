@@ -1,4 +1,4 @@
-/* ===== Metrolist Remote API client, library cache and playback state ===== */
+/* ===== Embedded Metrolist engine client, library cache and playback state ===== */
 (function () {
   'use strict';
   var Ipod = window.Ipod, st = Ipod.state, api = Ipod.api = {};
@@ -18,11 +18,8 @@
     if (ok) { cb(null, data, status); return; }
     var msg;
     if (data && data.error) msg = data.error;
-    else if (status === 0) msg = 'Metrolist is not running.';
-    else if (status === 401) msg = 'Metrolist refused the client token.';
-    else if (status === 403) msg = 'Remote API access was refused.';
-    else if (status === 404) msg = 'Remote API operation was not found.';
-    else msg = 'Metrolist returned an error (' + status + ').';
+    else if (status === 0) msg = 'Cannot reach YouTube Music. Check your internet connection.';
+    else msg = 'The music engine returned an error (' + status + ').';
     cb({ status: status, message: msg, data: data, offline: status === 0 }, data, status);
   };
 
@@ -101,20 +98,11 @@
 
   /* ---------- Connection ---------- */
   function friendlyConnectError(err) {
-    var status = err && err.status;
-    if (status === 0) {
-      return 'Metrolist is not running, or Remote API is off.\n\nOpen Metrolist once, enable Remote API under Settings > Integrations, then return to the iPod.';
+    if (err && err.message) return err.message;
+    if (err && err.status === 0) {
+      return 'Cannot reach YouTube Music. Check your internet connection and try again.';
     }
-    if (status === 401) {
-      return 'Metrolist refused the client token.\n\nCreate a new client under Settings > Integrations > Remote API, then paste its token in the iPod.';
-    }
-    if (status === 403) {
-      return 'Metrolist refused this connection.\n\nKeep Remote API on this device, or turn on "Allow other devices" in Metrolist.';
-    }
-    if (status === 404 || status === 405) {
-      return 'Remote API was not found.\n\nUpdate Metrolist to version 14.2 or newer.';
-    }
-    return (err && err.message) ? err.message : 'Connection failed.';
+    return 'The music engine returned an error.';
   }
   api.friendlyConnectError = friendlyConnectError;
 
@@ -128,7 +116,7 @@
       }
       var missing = REQUIRED_OPS.filter(function (n) { return names.indexOf(n) < 0; });
       if (missing.length) {
-        cb({ message: 'Metrolist Remote API is incomplete.\n\nUpdate Metrolist to version 14.2 or newer.', status: 0, code: 'outdated' });
+        cb({ message: 'The on-device music engine is incomplete.', status: 0, code: 'outdated' });
         return;
       }
       cb(null, { operations: names });
@@ -331,7 +319,7 @@
     st.library.artists = []; st.library.albums = []; st.library.songById = {};
   };
 
-  api.refreshLibrary = function (cb) {
+  api.refreshLibrary = function (cb, force) {
     if (cb) st._libWaiters.push(cb);
     if (st.library.loading) return;
     if (!st.connected) {
@@ -341,7 +329,7 @@
     }
     st.library.loading = true;
     if (!st.library.loaded && Ipod.onLibraryUpdated) Ipod.onLibraryUpdated();
-    nativeCall('POST', 'list_playlists', {}, function (err, data) {
+    nativeCall('POST', 'list_playlists', { force: !!force }, function (err, data) {
       if (err) { finishLibrary(err); return; }
       var list = (Array.isArray(data) ? data : []).map(normalizePlaylist).filter(Boolean);
       mapLimit(list, 3, function (pl, idx, next) {
@@ -482,7 +470,7 @@
 
   api.toggle = function () {
     if (st.playback.active) {
-      if (!st.connected) { api.handleCallError({ status: 0, offline: true, message: 'Metrolist is not running.' }, 'playback'); return; }
+      if (!st.connected) { api.handleCallError({ status: 0, offline: true, message: 'The music engine is not connected.' }, 'playback'); return; }
       var prev = st.playback.isPlaying;
       st.playback.isPlaying = !prev;
       if (st.playback.isPlaying) st.playback.syncedAt = Date.now();
@@ -505,7 +493,7 @@
       return;
     }
     if (!lib.songs.length) {
-      if (Ipod.onApiError) Ipod.onApiError({ message: 'There are no songs in your Metrolist library yet.' }, 'play');
+      if (Ipod.onApiError) Ipod.onApiError({ message: 'There are no songs in the library yet. Refresh the library in Settings.' }, 'play');
       return;
     }
     api.playSongs(lib.songs, { mode: st.prefs.shuffle, queueTitle: '' });
@@ -513,8 +501,8 @@
 
   api.control = function (action, cb) {
     if (!st.connected) {
-      api.handleCallError({ status: 0, offline: true, message: 'Metrolist is not running.' }, 'playback');
-      if (cb) cb({ status: 0, message: 'Metrolist is not running.' });
+      api.handleCallError({ status: 0, offline: true, message: 'The music engine is not connected.' }, 'playback');
+      if (cb) cb({ status: 0, message: 'The music engine is not connected.' });
       return;
     }
     nativeCall('POST', 'playback_control', { action: action }, function (err, data) {
