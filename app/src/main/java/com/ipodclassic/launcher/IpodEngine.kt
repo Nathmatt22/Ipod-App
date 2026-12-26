@@ -65,6 +65,7 @@ object IpodEngine {
     private const val EXTRA_TIMEOUT_MS = 15 * 1000L
     private const val ACCOUNT_PREFS = "ipod_account"
     private const val ACCOUNT_TIMEOUT_MS = 15 * 1000L
+    private const val ACCOUNT_LOOKUP_TIMEOUT_MS = 4 * 1000L
     private const val MAX_ACCOUNT_PLAYLISTS = 6
 
     /** Callback used by the Java WebView bridge. */
@@ -601,8 +602,13 @@ object IpodEngine {
             authUser = authUser,
             useLoginForBrowse = true,
         )
-        val info = fetchAccountInfo(candidate)
-        val accounts = fetchAccountsList(candidate)
+        val info =
+            withTimeoutOrNull(ACCOUNT_TIMEOUT_MS) { fetchAccountInfo(candidate) }
+                ?: throw ApiException(0, "YouTube Music did not answer in time. Check your connection and try again.")
+        // The account list only names brand accounts; a slow or missing answer must not delay sign-in.
+        val accounts =
+            withTimeoutOrNull(ACCOUNT_LOOKUP_TIMEOUT_MS) { fetchAccountsList(candidate) }.orEmpty()
+        Log.i(TAG, "Sign-in validation: account found, accounts=${accounts.size}")
         val active = accounts.firstOrNull { it.isSelected } ?: accounts.singleOrNull()
         var dataSyncId = initialDataSync
         var delegatedSessionId: String? = null
@@ -654,7 +660,17 @@ object IpodEngine {
         val raw = runCatching { response.bodyAsText() }.getOrDefault("")
         if (status == 401 || status == 403) throw ApiException(401, "Session expired. Sign in again.")
         if (status !in 200..299) throw ApiException(status, "YouTube Music returned an error ($status).")
-        return parseAccountInfo(raw) ?: throw ApiException(401, "Sign-in was not accepted by YouTube Music.")
+        val info = parseAccountInfo(raw)
+        if (info == null) {
+            val signedOut = raw.contains("\"LOGGED_IN\":false") || raw.contains("loggedOut")
+            Log.w(
+                TAG,
+                "Account menu: no active account (status=$status, bytes=${raw.length}, " +
+                    "header=${raw.contains("activeAccountHeaderRenderer")}, signedOut=$signedOut)",
+            )
+            throw ApiException(401, "Sign-in was not accepted by YouTube Music.")
+        }
+        return info
     }
 
     private suspend fun fetchAccountsList(innerTube: InnerTube): List<ParsedAccount> {
