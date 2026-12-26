@@ -144,7 +144,7 @@ Le workflow [`.github/workflows/android.yml`](.github/workflows/android.yml) s'e
 - installe JDK 21 et les SDK Android `platforms;android-37.0` + `build-tools;37.0.0` ;
 - construit les APK **release** et **debug** (InnerTubeX est résolu depuis JitPack) ;
 - renomme et publie les deux APK en artefacts du run (`iPodClassic-Launcher-release`, `iPodClassic-Launcher-debug`, conservés 30 jours) ;
-- pour un tag, crée ou met à jour une **release GitHub** contenant les deux APK et les notes de version générées.
+- publie une **release GitHub** contenant les deux APK et les notes de version générées : une fois par version, au premier `push` sur `main` (tag `v<versionName>`, par exemple `v2.1.2`), ou pour chaque tag poussé s'il n'a pas encore de release.
 
 Sans `keystore.properties`, l'APK release du CI est signé avec la clé de débogage, comme celui de `dist/`.
 
