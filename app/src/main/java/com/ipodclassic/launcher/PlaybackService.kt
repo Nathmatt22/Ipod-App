@@ -52,9 +52,12 @@ class PlaybackService : Service() {
         super.onDestroy()
     }
 
+    private fun notificationManager(): NotificationManager? =
+        getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(NotificationManager::class.java)
+            val manager = notificationManager()
             if (manager != null && manager.getNotificationChannel(CHANNEL_ID) == null) {
                 val channel =
                     NotificationChannel(CHANNEL_ID, "Playback", NotificationManager.IMPORTANCE_LOW)
@@ -75,7 +78,7 @@ class PlaybackService : Service() {
         val title = PlaybackManager.notificationTitle().ifBlank { "iPod Classic" }
         return builder
             .setContentTitle(title)
-            .setContentText("Metrolist engine · YouTube Music")
+            .setContentText("On-device player · YouTube Music")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -97,8 +100,7 @@ class PlaybackService : Service() {
     fun updateNotification() {
         if (!::player.isInitialized) return
         try {
-            val manager = getSystemService(NotificationManager::class.java)
-            manager?.notify(NOTIFICATION_ID, buildNotification())
+            notificationManager()?.notify(NOTIFICATION_ID, buildNotification())
         } catch (error: RuntimeException) {
             Log.w(TAG, "Could not update playback notification", error)
         }

@@ -117,19 +117,16 @@
   /* ================= GUIDE ================= */
   S.guideBlocks = function () {
     return [
-      S.docH('Connect Metrolist'),
-      S.docP('This launcher uses the official <b class="inline">Metrolist Remote API</b> on this device. Requests go to <code>127.0.0.1:8765</code>; nothing leaves your phone.'),
-      S.docStep(1, 'Update <b class="inline">Metrolist</b> to version 14.2 or newer.'),
-      S.docStep(2, 'Open Metrolist and go to <b class="inline">Settings › Integrations › Remote API</b>.'),
-      S.docStep(3, 'Turn on <b class="inline">Remote API</b> and keep it on this device.'),
-      S.docStep(4, 'Open <b class="inline">Clients</b> and add a client named <b class="inline">iPod Classic</b>.'),
-      S.docStep(5, 'Copy the client token that Metrolist shows.'),
-      S.docStep(6, 'Return to the iPod: <b class="inline">Settings › Metrolist</b>, tap <b class="inline">Paste</b>, then <b class="inline">Save &amp; Connect</b>.'),
+      S.docH('On-device Music'),
+      S.docP('This launcher loads the <b class="inline">YouTube Music</b> catalogue with the embedded <b class="inline">InnerTubeX</b> library and plays audio with its own on-device player. No Metrolist app or server is needed.'),
+      S.docStep(1, 'Connect to the internet once so the library and playable streams can load.'),
+      S.docStep(2, 'Optional: open <b class="inline">Settings › Account</b> to sign in with Google, or paste a YouTube Music cookie / token.'),
+      S.docStep(3, 'Open <b class="inline">Settings › Refresh Library</b> to reload the catalogue after a change.'),
       S.docH('Good to Know'),
-      S.docLi('Keep Metrolist installed and running in the background. Do not swipe it away from Recents while listening.'),
-      S.docLi('Metrolist 14.2+ requires <b class="inline">Android 7.0+</b>. This launcher runs on Android 6.0+, but the Metrolist link needs Android 7.0 or newer.'),
-      S.docLi('Metrolist plays the music. The launcher never shows the Metrolist interface.'),
-      S.docNote('401: the token is wrong or revoked. 403: Remote API refused this device or address. No response: Metrolist or Remote API is not running.')
+      S.docLi('This launcher runs on <b class="inline">Android 5.0+</b>. The library comes from YouTube Music and the launcher plays audio itself.'),
+      S.docLi('The InnerTubeX library (from the Metrolist project) is embedded; the playback engine belongs to the launcher.'),
+      S.docLi('Google sign-in uses a WebView and may be refused; the token / cookie sign-in is the fallback.'),
+      S.docNote('No sound: check the internet connection and retry. If a song is unavailable, YouTube may have changed its streams until the engine is updated.')
     ];
   };
   S.buildGuide = function (view) {
@@ -172,7 +169,7 @@
     view._rows = rows;
     view._rowSelector = '.list-rows .row';
     var status = st.connected ? 'Connected' : (st.connecting ? 'Connecting…' : 'Not Connected');
-    var detail = st.connected ? 'Metrolist engine is ready.' : (first || 'YouTube Music is not reachable.');
+    var detail = st.connected ? 'On-device player is ready.' : (first || 'YouTube Music is not reachable.');
     var html = ui.statusbarHtml('Connection') +
       '<div class="info-strip" style="height:38px;padding-bottom:3px">' +
         '<b><span style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:' + (st.connected ? '#35b34a' : '#d9482f') + '"></span>' + status + '</b> · On-device' +

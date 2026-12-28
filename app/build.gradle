@@ -12,10 +12,10 @@ android {
 
     defaultConfig {
         applicationId 'com.ipodclassic.launcher'
-        minSdk 24
+        minSdk 21
         targetSdk 35
-        versionCode 8
-        versionName '2.2.1'
+        versionCode 9
+        versionName '2.3.0'
     }
 
     signingConfigs {
@@ -50,6 +50,8 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+        // Backports java.time, java.util.function and streams needed on Android 5/6.
+        coreLibraryDesugaringEnabled true
     }
 
     androidResources {
@@ -89,7 +91,10 @@ dependencies {
     // JSON bodies for Ktor: signed-in InnerTube calls (account, library, playback) need them.
     implementation 'io.ktor:ktor-client-content-negotiation:3.6.2'
     implementation 'io.ktor:ktor-serialization-kotlinx-json:3.6.2'
-    // On-device audio playback (ExoPlayer + HLS).
-    implementation 'androidx.media3:media3-exoplayer:1.11.2'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.11.2'
+    // On-device audio playback (ExoPlayer + HLS). 1.8.0 is the last line that runs on
+    // Android 5.0 (API 21); Media3 1.9+ requires Android 6.0.
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
+    // Java 8+ library APIs used by Kotlin, OkHttp and InnerTubeX on old Android versions.
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }

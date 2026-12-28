@@ -496,8 +496,8 @@
         '<div class="about-row">Playlists<span>' + lib.playlists.length + '</span></div>' +
         '<div class="about-row">Artists<span>' + lib.artists.length + '</span></div>' +
         '<div class="about-row">Albums<span>' + lib.albums.length + '</span></div>' +
-        '<div class="about-row">Metrolist Engine<span class="' + (st.connected ? 'good' : '') + '">' + (st.connected ? 'Connected' : 'Not Connected') + '</span></div>' +
-        '<div class="about-row">Engine<span>On-device</span></div>' +
+        '<div class="about-row">Music Library<span class="' + (st.connected ? 'good' : '') + '">' + (st.connected ? 'Connected' : 'Not Connected') + '</span></div>' +
+        '<div class="about-row">Player<span>On-device</span></div>' +
         '<div class="about-row">Version<span>' + esc(st.native.appVersion || '2.0.0') + '</span></div>';
     } else if (page === 1) {
       var savedAt = lib.loadedAt ? new Date(lib.loadedAt) : null;
@@ -510,14 +510,14 @@
         '<div class="about-row">Cache Size<span>' + Math.max(1, Math.round(bytes / 1024)) + ' KB</span></div>' +
         '<div class="about-row">Android SDK<span>' + (st.native.sdkInt || '—') + '</span></div>' +
         '<div class="about-row">Device<span>' + esc(st.native.model || 'Android') + '</span></div>' +
-        '<div class="about-row">Engine Needs<span>Android 7.0+</span></div>' +
-        '<div class="about-row">Launcher Needs<span>Android 7.0+</span></div>';
+        '<div class="about-row">Engine Needs<span>Android 5.0+</span></div>' +
+        '<div class="about-row">Launcher Needs<span>Android 5.0+</span></div>';
     } else {
       inner = '<div class="about-head">Credits &amp; Legal</div>' +
         '<div class="about-row">Project<span>Fan-made launcher</span></div>' +
         '<div class="about-row">Apple / iPod<span>Not affiliated</span></div>' +
-        '<div class="about-row">Metrolist Engine<span>GPL-3.0</span></div>' +
-        '<div class="about-row">InnerTubeX<span>GPL-3.0</span></div>' +
+        '<div class="about-row">InnerTubeX (Metrolist)<span>GPL-3.0</span></div>' +
+        '<div class="about-row">Music Library<span>YouTube Music</span></div>' +
         '<div class="about-row">Media3 ExoPlayer<span>Apache-2.0</span></div>' +
         '<div class="about-row">Open Sans<span>SIL OFL 1.1</span></div>' +
         '<div class="about-row">Artwork<span>Generated / YouTube</span></div>' +

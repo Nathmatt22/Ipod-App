@@ -8,6 +8,5 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowDisablePreview">false</item>
         <item name="android:colorAccent">#1F8BD8</item>
-        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

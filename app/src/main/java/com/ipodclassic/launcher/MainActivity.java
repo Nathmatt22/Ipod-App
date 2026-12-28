@@ -62,8 +62,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Full-screen home launcher that draws an iPod Classic. Music comes from the embedded
- * Metrolist engine (InnerTubeX + Media3 ExoPlayer); no separate app or server is needed.
+ * Full-screen home launcher that draws an iPod Classic. The music library comes from the
+ * embedded InnerTubeX library and audio is played by our own engine (Media3 ExoPlayer);
+ * no separate app or server is needed.
  */
 public class MainActivity extends Activity {
     private static final String TAG = "iPodLauncher";
@@ -380,7 +381,7 @@ public class MainActivity extends Activity {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "2.2.1";
+            return "2.3.0";
         }
     }
 
@@ -563,16 +564,26 @@ public class MainActivity extends Activity {
     }
 
     private boolean ensurePermission(String permission, int requestCode) {
-        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+        boolean granted;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            granted = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+        } else {
+            // Android 5.x grants manifest permissions at install time.
+            granted = checkPermission(permission, android.os.Process.myPid(), android.os.Process.myUid())
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        if (granted) {
             return true;
         }
-        mainHandler.post(() -> {
-            try {
-                requestPermissions(new String[]{permission}, requestCode);
-            } catch (RuntimeException e) {
-                Log.w(TAG, "Could not request " + permission, e);
-            }
-        });
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            mainHandler.post(() -> {
+                try {
+                    requestPermissions(new String[]{permission}, requestCode);
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Could not request " + permission, e);
+                }
+            });
+        }
         return false;
     }
 
@@ -580,7 +591,7 @@ public class MainActivity extends Activity {
         JSONObject out = new JSONObject();
         if (!ensurePermission(Manifest.permission.READ_CALENDAR, REQUEST_CALENDAR_PERMISSION)) {
             try {
-                out.put("status", "permission");
+                out.put("status", Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? "permission" : "denied");
                 out.put("events", new JSONArray());
             } catch (JSONException ignored) {
                 // Never happens for plain values.
@@ -648,7 +659,7 @@ public class MainActivity extends Activity {
         JSONObject out = new JSONObject();
         if (!ensurePermission(Manifest.permission.READ_CONTACTS, REQUEST_CONTACTS_PERMISSION)) {
             try {
-                out.put("status", "permission");
+                out.put("status", Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? "permission" : "denied");
                 out.put("contacts", new JSONArray());
             } catch (JSONException ignored) {
                 // Never happens for plain values.

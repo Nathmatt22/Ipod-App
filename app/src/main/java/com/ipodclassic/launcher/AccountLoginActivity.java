@@ -195,11 +195,13 @@ public class AccountLoginActivity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                if (uri == null) {
-                    return true;
-                }
-                return !"https".equalsIgnoreCase(uri.getScheme());
+                return blockNonHttps(request.getUrl());
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return blockNonHttps(Uri.parse(url));
             }
         });
         content.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -320,6 +322,13 @@ public class AccountLoginActivity extends Activity {
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(view, true);
+    }
+
+    private static boolean blockNonHttps(Uri uri) {
+        if (uri == null) {
+            return true;
+        }
+        return !"https".equalsIgnoreCase(uri.getScheme());
     }
 
     private static boolean isMusicUrl(String url) {
