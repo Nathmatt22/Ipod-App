@@ -237,7 +237,7 @@
       var c = config();
       return JSON.stringify({
         hasToken: !!c.token, host: c.host, port: c.port, metrolistInstalled: true, isDefaultLauncher: false,
-        volume: volume, battery: { percent: 78, charging: false }, sdkInt: 33, appVersion: '2.3.0', model: 'Preview Mock',
+        volume: volume, battery: { percent: 78, charging: false }, sdkInt: 33, appVersion: '2.3.1', model: 'Preview Mock',
         nextAlarm: localStorage.getItem('mock.noAlarm') === '1' ? '' : '7:30 AM'
       });
     },

@@ -129,6 +129,10 @@ public class MainActivity extends Activity {
             settings.setSafeBrowsingEnabled(false);
         }
 
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            // Debug builds only: lets adb / Chrome inspect the page and drive tests.
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         webView.addJavascriptInterface(new Bridge(), "IpodNative");
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -381,7 +385,7 @@ public class MainActivity extends Activity {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "2.3.0";
+            return "2.3.1";
         }
     }
 

@@ -79,6 +79,13 @@
             android:name=".PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Runs BotGuard for old WebViews (Chromium 37-44) in its own process, so a renderer
+             crash cannot kill the launcher. -->
+        <service
+            android:name=".LegacyPoTokenService"
+            android:exported="false"
+            android:process=":potoken" />
     </application>
 
 </manifest>

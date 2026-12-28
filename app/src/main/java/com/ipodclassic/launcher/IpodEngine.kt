@@ -9,11 +9,17 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.webkit.CookieManager
+import android.webkit.WebSettings
 import com.metrolist.innertubex.InnerTube
+import com.metrolist.innertubex.InnerTubeLogLevel
+import com.metrolist.innertubex.InnerTubeLogger
 import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.PlayableStream
+import com.metrolist.innertubex.extraction.StreamResolveException
+import com.metrolist.innertubex.extraction.TokenProvider
 import com.metrolist.innertubex.extraction.YouTubeStreams
+import com.metrolist.innertubex.extraction.potoken.PageBoundTokenProvider
 import com.metrolist.innertubex.extraction.potoken.WebViewTokenProvider
 import com.metrolist.innertubex.models.AccountInfo
 import com.metrolist.innertubex.models.YouTubeClient
@@ -71,6 +77,11 @@ object IpodEngine {
     private const val ACCOUNT_LOOKUP_TIMEOUT_MS = 4 * 1000L
     private const val MAX_ACCOUNT_PLAYLISTS = 6
 
+    // InnerTubeX's own token WebView needs async/await (Chrome 55) and globalThis (Chrome 71).
+    // Old WebViews (Android 5/6 with stock Chromium 37-44) use LegacyPoTokenRuntime instead,
+    // which runs the same BotGuard page with an ES5 wrapper.
+    private const val MIN_TOKEN_WEBVIEW_CHROME = 80
+
     /** Callback used by the Java WebView bridge. */
     fun interface Callback {
         fun onResult(callbackId: Int, ok: Boolean, status: Int, body: String)
@@ -120,15 +131,61 @@ object IpodEngine {
     @Volatile
     private var accountState = AccountState()
 
+    @Volatile
+    private var verboseLogging = false
+
     private val playlistMap = ConcurrentHashMap<String, PlaylistData>()
     private val songCache = ConcurrentHashMap<String, Track>()
     private val streamCache = ConcurrentHashMap<String, CachedStream>()
+    private val failedProfiles = ConcurrentHashMap<String, MutableSet<String>>()
+
+    /** Forwards InnerTubeX diagnostics to logcat under the iPodInnerTube tag. */
+    private val engineLogger =
+        InnerTubeLogger { event ->
+            if (event.level == InnerTubeLogLevel.DEBUG && !verboseLogging) return@InnerTubeLogger
+            val suffix =
+                buildString {
+                    event.mediaId?.takeIf { it.isNotBlank() }?.let { append(" [").append(it).append(']') }
+                    if (event.details.isNotEmpty()) {
+                        append(' ')
+                        append(event.details.entries.joinToString(", ") { it.key + "=" + it.value })
+                    }
+                }
+            val line = event.tag + ": " + event.message + suffix
+            when (event.level) {
+                InnerTubeLogLevel.ERROR -> Log.e("iPodInnerTube", line)
+                InnerTubeLogLevel.WARN -> Log.w("iPodInnerTube", line)
+                else -> Log.d("iPodInnerTube", line)
+            }
+        }
+
+    /** Major Chromium version of the system WebView, or 0 when it cannot be read. */
+    private fun webViewChromeMajor(context: Context): Int {
+        val userAgent =
+            try {
+                WebSettings.getDefaultUserAgent(context)
+            } catch (_: Throwable) {
+                null
+            }
+        Regex("Chrome/(\\d+)").find(userAgent.orEmpty())?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+        for (name in listOf("com.google.android.webview", "com.android.webview", "com.android.chrome")) {
+            try {
+                @Suppress("DEPRECATION")
+                val version = context.packageManager.getPackageInfo(name, 0).versionName.orEmpty()
+                if (version.contains('.')) version.substringBefore('.').toIntOrNull()?.let { return it }
+            } catch (_: Throwable) {
+                // Package is not the active WebView provider.
+            }
+        }
+        return 0
+    }
 
     /** Initializes the engine on the main thread (safe to call more than once). */
     @JvmStatic
     fun init(context: Context) {
         val app = context.applicationContext
         appContext = app
+        verboseLogging = (app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         PlaybackManager.setContext(app)
         if (streams != null) return
         synchronized(this) {
@@ -151,8 +208,24 @@ object IpodEngine {
             val innerTube = InnerTube(httpClient)
             innerTubeInstance = innerTube
             restoreAccountSession(app, innerTube)
-            val tokenProvider = WebViewTokenProvider(app)
-            val youTubeStreams = YouTubeStreams(innerTube, tokenProvider)
+            val webViewChrome = webViewChromeMajor(app)
+            val tokenProvider: TokenProvider? =
+                when {
+                    webViewChrome >= MIN_TOKEN_WEBVIEW_CHROME -> {
+                        Log.i(TAG, "WebView Chrome/$webViewChrome: using InnerTubeX PO token service")
+                        WebViewTokenProvider(app, engineLogger)
+                    }
+                    webViewChrome > 0 -> {
+                        Log.i(TAG, "WebView Chrome/$webViewChrome: using the legacy PO token runtime")
+                        val userAgent = try { WebSettings.getDefaultUserAgent(app) } catch (_: Throwable) { "" }
+                        PageBoundTokenProvider(LegacyPoTokenRuntime(app), httpClient, userAgent, engineLogger)
+                    }
+                    else -> {
+                        Log.i(TAG, "WebView version unknown; playing without PO tokens")
+                        null
+                    }
+                }
+            val youTubeStreams = YouTubeStreams(innerTube, tokenProvider, engineLogger)
             streams = youTubeStreams
             // Warm up player scripts and the token service in the background.
             scope.launch {
@@ -247,6 +320,7 @@ object IpodEngine {
             return cached.playable
         }
         val youTubeStreams = streams ?: throw ApiException(500, "The music engine is not ready.")
+        val excludedClients = failedProfiles[videoId]?.toSet().orEmpty()
         val directHints =
             ContentHints(wantVideo = false)
                 .withStreamCapabilities(allowHls = true, allowSabr = false, allowProgressive = true)
@@ -260,11 +334,13 @@ object IpodEngine {
         var lastError: Throwable? = null
         for (hints in attempts) {
             try {
+                val startedAt = System.currentTimeMillis()
                 val playable =
                     withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
-                        youTubeStreams.resolve(videoId, hints, AudioQuality.AUTO)
+                        youTubeStreams.resolve(videoId, hints, AudioQuality.AUTO, excludedClients = excludedClients)
                     }
                 if (playable != null) {
+                    logResolved(videoId, playable, System.currentTimeMillis() - startedAt)
                     if (playable !is PlayableStream.Sabr) {
                         streamCache[videoId] = CachedStream(System.currentTimeMillis(), playable)
                     }
@@ -275,6 +351,14 @@ object IpodEngine {
                 throw cancelled
             } catch (error: Throwable) {
                 lastError = error
+                if (error is StreamResolveException) {
+                    val outcomes =
+                        error.diagnostics?.attempts.orEmpty()
+                            .map { attempt -> (attempt.profileId ?: attempt.clientName) + "=" + attempt.outcome }
+                            .distinct()
+                            .joinToString("; ")
+                    Log.w(TAG, "Resolve $videoId failed (${error.reason}): $outcomes")
+                }
             }
         }
         throw ApiException(
@@ -283,8 +367,37 @@ object IpodEngine {
         )
     }
 
+    /** Logs which client and transport served a stream, without printing signed URLs. */
+    private fun logResolved(videoId: String, playable: PlayableStream, elapsedMs: Long) {
+        val stream = playable.stream
+        val kind = playable.javaClass.simpleName
+        val url = if (playable is PlayableStream.Sabr) "" else stream.audioUrl
+        val host =
+            try {
+                java.net.URI(url).host.orEmpty()
+            } catch (_: Throwable) {
+                ""
+            }
+        val hasPot = url.contains("pot=") || url.contains("&pot=") || url.contains("?pot=")
+        Log.i(
+            TAG,
+            "Resolved $videoId in ${elapsedMs}ms: $kind client=${stream.clientName} profile=${stream.profileId} " +
+                "itag=${stream.itag} mime=${stream.mimeType} host=$host poToken=$hasPot headers=${stream.headers.keys}",
+        )
+    }
+
+    /**
+     * Drops a cached stream and remembers the client that failed, so the next resolve picks
+     * another one (InnerTubeX returns 403 on some CDN URLs, for example without a PO token).
+     */
     fun evictStream(videoId: String) {
-        streamCache.remove(videoId)
+        val removed = streamCache.remove(videoId)
+        val profile = removed?.playable?.stream?.profileId
+        if (!profile.isNullOrBlank()) {
+            if (failedProfiles.size > 200) failedProfiles.clear()
+            failedProfiles.computeIfAbsent(videoId) { ConcurrentHashMap.newKeySet() }.add(profile)
+            Log.i(TAG, "Excluding profile $profile for $videoId after a playback failure")
+        }
     }
 
     /* ---------------- Operations ---------------- */
